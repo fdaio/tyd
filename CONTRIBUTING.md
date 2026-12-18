@@ -25,7 +25,7 @@ existing behaviour can go straight to a pull request.
 
 ## Requirements
 
-- Go 1.27.3 or newer. The module declares `go 1.27.3`.
+- Go 1.27.5 or newer. The module declares `go 1.27.5`.
 - `git`, a POSIX shell, and `python3` for the acceptance script.
 - Linux or macOS 13 Ventura or later for the full local loop. Release builds
   also cover FreeBSD on amd64 and arm64. Windows is not supported.
