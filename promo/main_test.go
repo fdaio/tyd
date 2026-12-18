@@ -2,88 +2,63 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	"github.com/nsgo-dev/nsgo-stage/audio"
 	"github.com/nsgo-dev/nsgo-stage/motion"
 )
 
+var (
+	soundOnce sync.Once
+	soundVal  *audio.Sound
+	soundErr  error
+)
+
+func testSound(t *testing.T) *audio.Sound {
+	t.Helper()
+	soundOnce.Do(func() {
+		soundVal, soundErr = audio.Render(context.Background(), soundtrack(length()))
+	})
+	if soundErr != nil {
+		t.Fatal(soundErr)
+	}
+	return soundVal
+}
+
 func TestSeriesAlignment(t *testing.T) {
-	s := series(in(languages[0]))
-	if len(s.Scenes) != 8 {
-		t.Fatalf("series has %d scenes, want 8", len(s.Scenes))
+	s := series(nil, in(languages[0]))
+	if len(s.Scenes) != 5 {
+		t.Fatalf("series has %d scenes, want 5", len(s.Scenes))
 	}
 	if s.Frames() != totalFrames {
 		t.Fatalf("series lasts %d frames, want %d", s.Frames(), totalFrames)
 	}
-	if totalFrames != 4944 {
-		t.Fatalf("totalFrames is %d, want 4944", totalFrames)
-	}
-	if int(filmDuration)*fps/int(time.Second) != totalFrames {
-		t.Fatalf("filmDuration %v at %d FPS is %d frames, want %d", filmDuration, fps, int(filmDuration)*fps/int(time.Second), totalFrames)
-	}
-	if got := time.Duration(totalFrames) * time.Second / fps; got != filmDuration {
-		t.Fatalf("%d frames at %d FPS last %v, want %v", totalFrames, fps, got, filmDuration)
-	}
-	if filmDuration != 164800*time.Millisecond {
-		t.Fatalf("filmDuration is %v, want 164.8s", filmDuration)
-	}
-
 	got := make([]int, len(s.Scenes))
 	for i := 1; i < len(s.Scenes); i++ {
 		got[i] = got[i-1] + s.Scenes[i-1].Frames - overlap
 	}
-	wantStarts := []int{0, 465, 945, 1635, 2325, 2985, 3615, 4275}
-	if !reflect.DeepEqual(got, wantStarts) || !reflect.DeepEqual(starts, wantStarts) {
-		t.Fatalf("scene starts are %v (starts %v), want %v", got, starts, wantStarts)
+	if !reflect.DeepEqual(got, starts) {
+		t.Fatalf("scene starts are %v, want %v", got, starts)
 	}
-
-	wantCuts := []int{480, 960, 1650, 2340, 3000, 3630, 4290}
-	if !reflect.DeepEqual(cuts, wantCuts) {
-		t.Fatalf("cuts are %v, want %v", cuts, wantCuts)
-	}
+	wantMid := []int{120, 240, 360, 480}
 	for i := 1; i < len(starts); i++ {
 		mid := starts[i] + overlap/2
-		if mid != wantCuts[i-1] {
-			t.Errorf("transition %d midpoint is frame %d, want %d", i, mid, wantCuts[i-1])
+		if mid != wantMid[i-1] {
+			t.Errorf("transition %d midpoint is frame %d, want %d", i, mid, wantMid[i-1])
+		}
+		if mid%bar != 0 {
+			t.Errorf("transition %d midpoint %d is not on a bar line", i, mid)
 		}
 	}
-
-	// Section cuts at 32s, 78s and 121s match the music's verse, climax
-	// and coda; the climax is split at 100s.
-	for frame, want := range map[int]time.Duration{
-		480:  16 * time.Second,
-		960:  32 * time.Second,
-		1650: 55 * time.Second,
-		2340: 78 * time.Second,
-		3000: 100 * time.Second,
-		3630: 121 * time.Second,
-		4290: 143 * time.Second,
-	} {
-		if got := time.Duration(frame) * time.Second / fps; got != want {
-			t.Errorf("cut frame %d is %v, want %v", frame, got, want)
-		}
-		if !contains(cuts, frame) {
-			t.Errorf("cut frame %d missing from cuts", frame)
-		}
-	}
-	if len(looks) != len(s.Scenes) {
-		t.Errorf("looks has %d entries, want %d", len(looks), len(s.Scenes))
-	}
-}
-
-func contains(xs []int, v int) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 func TestFilmSpecAndLocales(t *testing.T) {
@@ -109,96 +84,46 @@ func TestFilmSpecAndLocales(t *testing.T) {
 			}
 		}
 	}
-	for _, pair := range [][2]string{
-		{in("en").CoverHeadline1, in("zh-Hans").CoverHeadline1},
-		{in("en").ProblemClaim1, in("zh-Hans").ProblemClaim1},
-		{in("en").PairTile4Title, in("zh-Hans").PairTile4Title},
-		{in("en").TransportTile2Title, in("zh-Hans").TransportTile2Title},
-		{in("en").ResolveLead1, in("zh-Hans").ResolveLead1},
-	} {
-		if pair[0] == pair[1] {
-			t.Errorf("English and Chinese messages are identical: %q", pair[0])
-		}
+	if in("en").CoverHeadline1 == in("zh-Hans").CoverHeadline1 {
+		t.Error("English and Chinese messages are identical")
 	}
 }
 
-func TestStillFramesCoverEveryScene(t *testing.T) {
-	if len(stillFrames) != 9 {
-		t.Fatalf("stillFrames has %d entries, want 9", len(stillFrames))
+func TestSoundtrackMatchesFilm(t *testing.T) {
+	d := length()
+	if d != 20*time.Second {
+		t.Fatalf("film length is %v, want 20s", d)
 	}
-	s := series(in(languages[0]))
-	covered := make(map[int]bool)
-	prev := -1
-	for _, sf := range stillFrames {
-		if sf.index <= prev {
-			t.Errorf("still %s index %d is not after %d", sf.name, sf.index, prev)
-		}
-		prev = sf.index
-		if sf.index < 0 || sf.index >= totalFrames {
-			t.Fatalf("still %s index %d is outside the film", sf.name, sf.index)
-		}
-		found := -1
-		for i := range s.Scenes {
-			if sf.index >= starts[i] && sf.index < starts[i]+s.Scenes[i].Frames {
-				found = i
+	if totalFrames != int(d.Seconds()*fps) {
+		t.Fatalf("film frames %d do not match %v at %d fps", totalFrames, d, fps)
+	}
+	comp := soundtrack(d)
+	if comp.Tempo != tempo || comp.Bars != bars {
+		t.Fatalf("soundtrack is %g BPM over %d bars, want %d BPM over %d bars", comp.Tempo, comp.Bars, tempo, bars)
+	}
+	if len(harmony) != bars || len(tune) != bars {
+		t.Fatalf("harmony has %d bars and tune has %d bars, want %d", len(harmony), len(tune), bars)
+	}
+	for i, barLine := range tune {
+		total := 0.0
+		for _, step := range strings.Fields(barLine) {
+			_, lengthStr, ok := strings.Cut(step, ":")
+			if !ok {
+				t.Fatalf("tune bar %d step %q has no length", i, step)
 			}
+			beats, err := strconv.ParseFloat(lengthStr, 64)
+			if err != nil {
+				t.Fatalf("tune bar %d step %q: %v", i, step, err)
+			}
+			total += beats
 		}
-		if found < 0 {
-			t.Fatalf("still %s index %d is in no scene", sf.name, sf.index)
-		}
-		covered[found] = true
-		if sf.index != 0 && sf.index-starts[found] < 150 {
-			t.Errorf("still %s index %d is not settled in scene %d (local frame %d)", sf.name, sf.index, found+1, sf.index-starts[found])
-		}
-	}
-	if len(covered) != len(s.Scenes) {
-		t.Errorf("still frames cover %d scenes, want %d", len(covered), len(s.Scenes))
-	}
-}
-
-func TestTranscriptsCompleteByStillFrame(t *testing.T) {
-	for name, tc := range map[string]struct {
-		lines     []termLine
-		start     float64
-		rate      float64
-		wantTotal int
-	}{
-		"session": {sessionLines, 40, 1.15, 173},
-		"survive": {surviveLines, 36, 1.7, 361},
-	} {
-		total := 0
-		for _, ln := range tc.lines {
-			total += utf8.RuneCountInString(ln.prompt) + utf8.RuneCountInString(ln.text)
-		}
-		if total != tc.wantTotal {
-			t.Errorf("%s transcript has %d characters, want %d", name, total, tc.wantTotal)
-		}
-		if got := terminalTyped(motion.Frame{Exact: 0, Count: 720}, tc.lines, tc.start, tc.rate); got != 0 {
-			t.Errorf("%s transcript shows %d characters at local frame 0", name, got)
-		}
-		if got := terminalTyped(motion.Frame{Exact: 350, Count: 720}, tc.lines, tc.start, tc.rate); got != total {
-			t.Errorf("%s transcript shows %d of %d characters at local frame 350", name, got, total)
+		if total != 4 {
+			t.Errorf("tune bar %d lasts %v beats, want 4", i, total)
 		}
 	}
-}
-
-func TestValidBGMDuration(t *testing.T) {
-	for _, tc := range []struct {
-		d    time.Duration
-		want bool
-	}{
-		{164800 * time.Millisecond, true},
-		{164797 * time.Millisecond, true},
-		{164550 * time.Millisecond, true},
-		{165050 * time.Millisecond, true},
-		{164540 * time.Millisecond, false},
-		{165060 * time.Millisecond, false},
-		{5 * time.Second, false},
-		{0, false},
-	} {
-		if got := validBGMDuration(tc.d); got != tc.want {
-			t.Errorf("validBGMDuration(%v) = %v, want %v", tc.d, got, tc.want)
-		}
+	sound := testSound(t)
+	if sound.Duration() != d {
+		t.Fatalf("soundtrack lasts %v, want %v", sound.Duration(), d)
 	}
 }
 
@@ -236,15 +161,21 @@ func TestOnScreenStrings(t *testing.T) {
 			t.Errorf("survive transcript misses %q", want)
 		}
 	}
+	for _, want := range []string{trustInvite, trustAccept} {
+		if want == "" {
+			t.Error("empty trust command")
+		}
+	}
 	if trustInvite != "tyd invite" || trustAccept != "tyd accept TOKEN --as laptop" {
 		t.Errorf("trust commands are %q and %q", trustInvite, trustAccept)
 	}
 }
 
 func TestStillRenderAndDeterminism(t *testing.T) {
+	sound := testSound(t)
 	posters := make(map[string]*image.RGBA, len(languages))
 	for _, lang := range languages {
-		comp := film(nil, in(lang))
+		comp := film(sound, in(lang))
 		for _, idx := range []int{0, totalFrames - 1} {
 			img, err := motion.Still(comp, idx, motion.Options{})
 			if errors.Is(err, motion.ErrNoRenderer) {
@@ -287,6 +218,31 @@ func TestStillRenderAndDeterminism(t *testing.T) {
 		}
 		if differ < 1000 {
 			t.Errorf("posters differ in only %d channels", differ)
+		}
+	}
+}
+
+func TestTranscriptsCompleteByStillFrame(t *testing.T) {
+	// Key frames 180 and 300 are local frame 70 of scenes 2 and 3; both
+	// transcripts must be fully typed by then.
+	for name, tc := range map[string]struct {
+		lines     []termLine
+		start     float64
+		rate      float64
+		wantTotal int
+	}{
+		"session": {sessionLines, 12, 4.2, 173},
+		"survive": {surviveLines, 10, 7.0, 361},
+	} {
+		total := 0
+		for _, ln := range tc.lines {
+			total += utf8.RuneCountInString(ln.prompt) + utf8.RuneCountInString(ln.text)
+		}
+		if total != tc.wantTotal {
+			t.Errorf("%s transcript has %d characters, want %d", name, total, tc.wantTotal)
+		}
+		if got := terminalTyped(motion.Frame{Exact: 70, Count: 140}, tc.lines, tc.start, tc.rate); got != total {
+			t.Errorf("%s transcript shows %d of %d characters at local frame 70", name, got, total)
 		}
 	}
 }

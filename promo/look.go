@@ -125,21 +125,6 @@ func panelCard(d *core.Drawing, f motion.Frame, x, y, w, h, r, a float32, fill, 
 	d.Restore()
 }
 
-// box draws a small rounded rectangle with a hairline border.
-func box(d *core.Drawing, f motion.Frame, x, y, w, h, r float32, fill, border core.Color, a float32) {
-	if a <= 0 {
-		return
-	}
-	const pad = 6
-	oy := 14 * (1 - a)
-	d.Save().SetAlpha(a)
-	picture(d, f, x-pad, y-pad+oy, w+2*pad, h+2*pad, func(d *core.Drawing) {
-		d.SetFillColor(fill).BeginPath().RoundRect(pad, pad, w, h, r).Fill().
-			SetStrokeColor(border).SetLineWidth(1).BeginPath().RoundRect(pad, pad, w, h, r).Stroke()
-	})
-	d.Restore()
-}
-
 // chip draws s in a rounded capsule centered on (cx, cy) and returns its width.
 func chip(d *core.Drawing, f motion.Frame, s string, cx, cy float32, ft core.Font, fill, border, color core.Color, a float32) float32 {
 	if a <= 0 || s == "" {
@@ -297,11 +282,6 @@ var looks = []look{
 		{0.92, 0.58, 330, teal},
 		{0.24, 0.94, 300, tealDim},
 	}},
-	{core.RGB(0x090e0c), core.RGB(0x050807), [3]glow{
-		{0.24, 0.20, 310, tealDim},
-		{0.82, 0.70, 320, green},
-		{0.20, 0.96, 290, teal},
-	}},
 	{core.RGB(0x0a0f0e), core.RGB(0x050807), [3]glow{
 		{0.88, 0.16, 330, teal},
 		{0.10, 0.72, 320, green},
@@ -316,16 +296,6 @@ var looks = []look{
 		{0.86, 0.14, 330, teal},
 		{0.12, 0.62, 330, green},
 		{0.70, 0.96, 300, tealDim},
-	}},
-	{core.RGB(0x0b1110), core.RGB(0x050807), [3]glow{
-		{0.50, 0.10, 340, green},
-		{0.86, 0.54, 340, teal},
-		{0.14, 0.90, 310, tealDim},
-	}},
-	{core.RGB(0x090e0c), core.RGB(0x050807), [3]glow{
-		{0.30, 0.24, 310, green},
-		{0.80, 0.76, 320, teal},
-		{0.14, 0.92, 290, tealDim},
 	}},
 	{core.RGB(0x0a100d), core.RGB(0x050807), [3]glow{
 		{0.50, 0.12, 340, green},
@@ -371,8 +341,8 @@ func backdrop(d *core.Drawing, f motion.Frame) {
 	t := f.Seconds()
 	for j := range 3 {
 		g, n := a.glows[j], b.glows[j]
-		x := lerp(g.x, n.x)*w + 26*noise.At2(t*0.2, float64(j))
-		y := lerp(g.y, n.y)*h + 26*noise.At2(float64(j)+5, t*0.2)
+		x := lerp(g.x, n.x)*w + 26*noise.At2(t*0.25, float64(j))
+		y := lerp(g.y, n.y)*h + 26*noise.At2(float64(j)+5, t*0.25)
 		r := float32(lerp(g.r, n.r) * (1 + 0.045*math.Sin(t*1.3+float64(j))))
 		glowAt(d, f, float32(x), float32(y), r, mix(g.color, n.color))
 	}
