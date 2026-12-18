@@ -20,11 +20,13 @@ import (
 
 func installScriptPath(t *testing.T) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("caller")
+	// go test runs in the package directory; runtime.Caller paths turn
+	// relative under -trimpath.
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
 	}
-	return filepath.Join(filepath.Dir(file), "install.sh")
+	return filepath.Join(wd, "install.sh")
 }
 
 func TestInstallScriptSyntax(t *testing.T) {
