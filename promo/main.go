@@ -1,6 +1,6 @@
-// Command promo renders tyd's promo film in each language of its messages
-// to dist/tyd-promo-<language>.mp4, or into the directory given: five scenes
-// in a 1080×1512 portrait video over a soundtrack written in Go.
+// Command promo renders tyd's promo film in each language of its messages to
+// dist/tyd-promo-<language>.mp4, or into the directory given: eight scenes in
+// a 1080×1512 portrait video over the soundtrack supplied with -bgm.
 package main
 
 import (
@@ -25,36 +25,51 @@ const (
 	height = 1512
 	scale  = 2
 	fps    = 30
-	// bar is one 4/4 bar in frames at tempo: 2 seconds, 60 frames.
-	bar         = 60
-	overlap     = 20
-	tempo       = 120
-	bars        = 10
-	totalFrames = bars * bar
+	// overlap is the transition length in frames; slow dissolves suit the music.
+	overlap = 30
+	// filmDuration is the length of the film and of the track supplied with -bgm.
+	filmDuration = 164800 * time.Millisecond
+	totalFrames  = 4944
+	// bgmTolerance is how far a supplied track may differ from filmDuration.
+	bgmTolerance = 250 * time.Millisecond
 )
 
-// starts are the global frames the scenes start on. With two bars of frames
-// per scene and 20-frame transitions, each transition midpoint lands on a bar
-// line: frames 120, 240, 360 and 480.
-var starts = []int{0, 110, 230, 350, 470}
+// cuts are the global frames where the scenes meet, at transition midpoints:
+// 16, 32, 55, 78, 100, 121 and 143 seconds. 32s, 78s and 121s match the
+// music's verse, climax and coda; the climax is split at its peak near 100s.
+var cuts = []int{480, 960, 1650, 2340, 3000, 3630, 4290}
 
-// stillFrames are representative key frames for visual QA: the poster and
-// one settled frame inside each scene.
+// starts are the global frames the scenes start on: each cut minus half a transition.
+var starts = func() []int {
+	out := make([]int, len(cuts)+1)
+	for i := 1; i < len(out); i++ {
+		out[i] = cuts[i-1] - overlap/2
+	}
+	return out
+}()
+
+// stillFrames are representative key frames for visual QA: the poster, one
+// settled frame inside every scene, and the last frame.
 var stillFrames = []struct {
 	name  string
 	index int
 }{
 	{"01-cover", 0},
-	{"02-sessions", 180},
-	{"03-survive", 300},
-	{"04-trust", 420},
-	{"05-ending", 599},
+	{"02-problem", 845},
+	{"03-sessions", 1295},
+	{"04-survive", 1985},
+	{"05-pairing", 2625},
+	{"06-transport", 3285},
+	{"07-why", 3965},
+	{"08-ending", 4725},
+	{"09-ending-last", 4943},
 }
 
 func main() {
 	langsFlag := flag.String("langs", "", "comma-separated subset of languages to render (default all)")
 	stillsDir := flag.String("stills", "", "export key-frame PNGs for every scene to this directory and exit")
 	outDir := flag.String("out", "dist", "output directory for rendered videos")
+	bgmPath := flag.String("bgm", "", "audio file to use as the film soundtrack (required for video output)")
 	flag.Parse()
 
 	langs := languages
@@ -80,18 +95,13 @@ func main() {
 	}
 
 	ctx := context.Background()
-	sound, err := audio.Render(ctx, soundtrack(length()))
-	if err != nil {
-		log.Fatal(err)
-	}
-
 	if *stillsDir != "" {
 		for _, lang := range langs {
 			dir := filepath.Join(*stillsDir, lang)
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				log.Fatal(err)
 			}
-			comp := film(sound, in(lang))
+			comp := film(nil, in(lang))
 			for _, sf := range stillFrames {
 				path := filepath.Join(dir, sf.name+".png")
 				fmt.Println(path)
@@ -115,6 +125,17 @@ func main() {
 		return
 	}
 
+	if *bgmPath == "" {
+		log.Fatal("pass -bgm <audio file> to render videos")
+	}
+	sound, err := audio.OpenSound(*bgmPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if d := sound.Duration(); !validBGMDuration(d) {
+		log.Fatalf("-bgm lasts %v; the film is %v and needs a track within %v of it", d, filmDuration, bgmTolerance)
+	}
+
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		log.Fatal(err)
 	}
@@ -131,15 +152,19 @@ func main() {
 	}
 }
 
-// length is how long the film plays: its bars of music.
-func length() time.Duration {
-	return time.Duration(totalFrames) * time.Second / fps
+// validBGMDuration reports whether a track lasts filmDuration within bgmTolerance.
+func validBGMDuration(d time.Duration) bool {
+	diff := d - filmDuration
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff <= bgmTolerance
 }
 
 // film is the composition in say's language: a backdrop that drifts from
 // each scene's colors to the next, under the scenes.
 func film(sound *audio.Sound, say Messages) motion.Composition {
-	s := series(sound, say)
+	s := series(say)
 	return motion.Composition{
 		Width: width, Height: height, FPS: fps, Frames: s.Frames(), Scale: scale,
 		Background: bg,
@@ -152,23 +177,31 @@ func film(sound *audio.Sound, say Messages) motion.Composition {
 	}
 }
 
-// series is the five scenes joined by GPU-composited transitions.
-func series(sound *audio.Sound, say Messages) motion.Series {
+// series is the eight scenes joined by slow GPU-composited transitions.
+func series(say Messages) motion.Series {
 	in := func(scene func(*core.Drawing, motion.Frame, Messages)) func(*core.Drawing, motion.Frame) {
 		return func(d *core.Drawing, f motion.Frame) { scene(d, f, say) }
 	}
-	scenes := []motion.Scene{
-		{Frames: 2*bar + overlap/2, Draw: in(cover)},
-		{Frames: 2*bar + overlap, Draw: in(sessions)},
-		{Frames: 2*bar + overlap, Draw: in(survive)},
-		{Frames: 2*bar + overlap, Draw: in(trust)},
-		{Frames: 2*bar + overlap/2, Draw: in(ending)},
+	order := []func(*core.Drawing, motion.Frame, Messages){
+		cover, problem, sessions, survive, pairing, transport, resolve, ending,
+	}
+	bounds := append([]int{0}, append(cuts, totalFrames)...)
+	scenes := make([]motion.Scene, len(order))
+	for i, scene := range order {
+		frames := bounds[i+1] - bounds[i] + overlap
+		if i == 0 || i == len(order)-1 {
+			frames -= overlap / 2
+		}
+		scenes[i] = motion.Scene{Frames: frames, Draw: in(scene)}
 	}
 	presents := []motion.Presentation{
-		motion.BlurFade(16),
-		motion.SoftWipe(motion.FromBottom, 0.22),
-		motion.BlurFade(18),
-		motion.SoftWipe(motion.FromRight, 0.22),
+		motion.BlurFade(22),
+		motion.SoftWipe(motion.FromBottom, 0.28),
+		motion.BlurFade(20),
+		motion.SoftWipe(motion.FromRight, 0.26),
+		motion.BlurFade(22),
+		motion.SoftWipe(motion.FromBottom, 0.28),
+		motion.BlurFade(24),
 	}
 	transitions := make([]motion.Transition, len(presents))
 	for i, present := range presents {
