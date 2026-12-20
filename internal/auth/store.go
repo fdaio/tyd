@@ -53,6 +53,7 @@ func (s *Store) EnsurePeer(name string, pub ed25519.PublicKey, caps []Cap) *Prin
 	defer s.mu.Unlock()
 	key := EncodePublic(pub)
 	if p, ok := s.principals[key]; ok {
+		s.peerKeys[key] = struct{}{}
 		if name != "" {
 			p.Name = name
 		}
@@ -93,8 +94,8 @@ func (s *Store) SetPeer(name string, pub ed25519.PublicKey, caps []Cap) *Princip
 			Sessions: make(map[string]map[Cap]bool),
 		}
 		s.principals[key] = p
-		s.peerKeys[key] = struct{}{}
 	}
+	s.peerKeys[key] = struct{}{}
 	if name != "" {
 		p.Name = name
 	}
