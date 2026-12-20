@@ -76,6 +76,30 @@ func startLocalDaemonProcess(opts options) error {
 	if err != nil {
 		return err
 	}
+	args := daemonArgs(opts)
+	if err := os.MkdirAll(filepath.Dir(opts.socket), 0o700); err != nil {
+		return err
+	}
+	logPath := filepath.Join(filepath.Dir(opts.socket), "tyd.log")
+	logf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(execPath, args...)
+	cmd.Stdout = logf
+	cmd.Stderr = logf
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		_ = logf.Close()
+		return err
+	}
+	_ = logf.Close()
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
+// daemonArgs builds the argv for a background `tyd up` started on demand.
+func daemonArgs(opts options) []string {
 	args := []string{
 		"--socket", opts.socket,
 		"--identity", opts.identity,
@@ -104,29 +128,10 @@ func startLocalDaemonProcess(opts options) error {
 	}
 	if opts.outputLogMax > 0 {
 		args = append(args, "--session-output-log-max", strconv.FormatInt(opts.outputLogMax, 10))
-		if opts.sessionSendTimeout > 0 {
-			args = append(args, "--session-send-timeout", opts.sessionSendTimeout.String())
-		}
+	}
+	if opts.sessionSendTimeout > 0 {
+		args = append(args, "--session-send-timeout", opts.sessionSendTimeout.String())
 	}
 	args = append(args, "up")
-
-	if err := os.MkdirAll(filepath.Dir(opts.socket), 0o700); err != nil {
-		return err
-	}
-	logPath := filepath.Join(filepath.Dir(opts.socket), "tyd.log")
-	logf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(execPath, args...)
-	cmd.Stdout = logf
-	cmd.Stderr = logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		_ = logf.Close()
-		return err
-	}
-	_ = logf.Close()
-	go func() { _ = cmd.Wait() }()
-	return nil
+	return args
 }
