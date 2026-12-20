@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"tyd/internal/safefile"
 	"tyd/internal/termclean"
 )
 
@@ -196,7 +197,7 @@ func readUintFile(path string) (uint64, bool) {
 }
 
 func writeUintFile(path string, n uint64) error {
-	return os.WriteFile(path, []byte(strconv.FormatUint(n, 10)+"\n"), 0o600)
+	return safefile.WriteFile(path, []byte(strconv.FormatUint(n, 10)+"\n"), 0o600)
 }
 
 func openOutputLog(dir string, maxBytes int64) *outputLog {
@@ -361,7 +362,7 @@ func (l *outputLog) persistMeta(clean bool) {
 	l.mu.Unlock()
 	_ = writeUintFile(filepath.Join(dir, outputSeqFile), n)
 	if clean {
-		_ = os.WriteFile(filepath.Join(dir, outputCleanFile), []byte("ok\n"), 0o600)
+		_ = safefile.WriteFile(filepath.Join(dir, outputCleanFile), []byte("ok\n"), 0o600)
 	}
 }
 

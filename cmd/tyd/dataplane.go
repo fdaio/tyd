@@ -510,7 +510,7 @@ func endpointSeqFor(opts options) uint64 {
 		last, _ = strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64)
 	}
 	next := auth.NextEndpointSeq(last, time.Now())
-	if err := os.WriteFile(path, []byte(strconv.FormatUint(next, 10)), 0o600); err != nil {
+	if err := safefile.WriteFile(path, []byte(strconv.FormatUint(next, 10)), 0o600); err != nil {
 		// A sequence that repeats would only matter if a client had already
 		// rejected it, so this is worth a word but not worth dropping the
 		// publish over.
