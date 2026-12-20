@@ -449,7 +449,10 @@ const sendQueueMax = 64 << 10
 // caller has already been answered, so nothing more reaches the PTY: a
 // retry resumes from the reported count and the two must not overlap.
 type sendJob struct {
-	data      []byte
+	data []byte
+	// gen is the sendGen value read when the send was admitted. A later attach
+	// bumps sendGen and stops the job even before the writer dequeues it.
+	gen       int64
 	done      chan struct{}
 	abandoned atomic.Bool
 	// refuse carries why the job was not written. The writer sets it before it
@@ -500,9 +503,13 @@ func (a *agent) handleSend(conn net.Conn, f protocol.Frame) {
 	// and then read only what came after its own keystrokes. Without it a
 	// read would race the echo and may pick up a prompt from earlier.
 	cursor, epoch := a.outCursor()
+	// Read the generation under the same lock as the attach check. An attach
+	// that runs after this point bumps sendGen, so the job sees the bump when
+	// the writer starts it.
+	gen := a.sendGen.Load()
 	a.mu.Unlock()
 
-	written, err := a.awaitSend(f.Data)
+	written, err := a.awaitSendGen(f.Data, gen)
 	if err != nil {
 		_ = protocol.WriteFrame(conn, protocol.Frame{
 			Type:       protocol.TypeError,
@@ -524,9 +531,12 @@ func (a *agent) handleSend(conn net.Conn, f protocol.Frame) {
 // produced by its deadline, not by the write finishing.
 func (a *agent) sendWriter() {
 	for job := range a.sendQueue {
-		gen := a.sendGen.Load()
 		for len(job.data) > 0 {
-			if a.sendGen.Load() != gen || job.abandoned.Load() {
+			if a.sendGen.Load() != job.gen {
+				job.refuse = errPreempted
+				break
+			}
+			if job.abandoned.Load() {
 				break
 			}
 			n := len(job.data)
@@ -553,6 +563,10 @@ func (a *agent) sendWriter() {
 // deadline, so a PTY that will not accept input delays the writer, never the
 // caller and never an attach.
 func (a *agent) awaitSend(data []byte) (written int, err error) {
+	return a.awaitSendGen(data, a.sendGen.Load())
+}
+
+func (a *agent) awaitSendGen(data []byte, gen int64) (written int, err error) {
 	if len(data) > sendQueueMax {
 		return 0, errSendTooLarge
 	}
@@ -574,7 +588,7 @@ func (a *agent) awaitSend(data []byte) (written int, err error) {
 		a.sendMu.Unlock()
 	}()
 
-	job := &sendJob{data: data, done: make(chan struct{})}
+	job := &sendJob{data: data, gen: gen, done: make(chan struct{})}
 	a.sent.Store(0)
 	select {
 	case a.sendQueue <- job:
@@ -586,7 +600,7 @@ func (a *agent) awaitSend(data []byte) (written int, err error) {
 	select {
 	case <-job.done:
 		if job.refuse != nil {
-			return 0, job.refuse
+			return int(a.sent.Load()), job.refuse
 		}
 	case <-timer.C:
 		err = errSendTimeout
