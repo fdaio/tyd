@@ -16,6 +16,9 @@ const MaxLease = time.Hour
 type lease struct {
 	expires time.Time
 	ops     map[string]bool
+	// principal is the display name recorded at grant. It is for the lease list
+	// and audit records only. Authorization uses the public key in the map key.
+	principal string
 }
 
 // leaseOps are the requests a lease covers. Create, close, and file operations
@@ -27,44 +30,55 @@ var leaseOps = map[string]bool{
 	opSend:   true,
 }
 
-func leaseKey(sessionID, principal string) string {
-	return sessionID + "|" + principal
+// leaseKey keys a lease by the principal public key. The name is pairing
+// metadata and two principals can share it, so it must not select a lease.
+func leaseKey(sessionID, pub string) string {
+	return sessionID + "|" + pub
 }
 
-// grantLease records a reusable approval for one session and principal.
-func (s *Server) grantLease(sessionID, principal string, d time.Duration) {
-	if sessionID == "" || principal == "" || d <= 0 {
+// grantLease records a reusable approval for one session and principal public
+// key. name is the display name recorded at grant.
+func (s *Server) grantLease(sessionID, pub, name string, d time.Duration) {
+	if sessionID == "" || pub == "" || d <= 0 {
 		return
 	}
 	if d > MaxLease {
 		d = MaxLease
 	}
+	display := name
+	if display == "" {
+		display = pub
+	}
 	s.mu.Lock()
 	if s.leases == nil {
 		s.leases = make(map[string]lease)
 	}
-	s.leases[leaseKey(sessionID, principal)] = lease{
-		expires: time.Now().Add(d),
-		ops:     leaseOps,
+	s.leases[leaseKey(sessionID, pub)] = lease{
+		expires:   time.Now().Add(d),
+		ops:       leaseOps,
+		principal: display,
 	}
 	s.mu.Unlock()
 	s.audit(audit.Event{
 		Kind:      audit.KindLeaseGrant,
 		SessionID: sessionID,
-		Principal: principal,
+		Principal: display,
 		Reason:    fmt.Sprintf("lease %s", d),
 	})
 }
 
-// hasLease reports whether this exact principal may perform op now. An expired
-// lease is removed and audited once.
-func (s *Server) hasLease(sessionID, principal, op string) bool {
+// hasLease reports whether this exact principal public key may perform op now.
+// An expired lease is removed and audited once.
+func (s *Server) hasLease(sessionID, pub, op string) bool {
+	if pub == "" {
+		return false
+	}
 	now := time.Now()
 	var expired *lease
 	s.mu.Lock()
-	l, ok := s.leases[leaseKey(sessionID, principal)]
+	l, ok := s.leases[leaseKey(sessionID, pub)]
 	if ok && now.After(l.expires) {
-		delete(s.leases, leaseKey(sessionID, principal))
+		delete(s.leases, leaseKey(sessionID, pub))
 		expired = &l
 		ok = false
 	}
@@ -73,7 +87,7 @@ func (s *Server) hasLease(sessionID, principal, op string) bool {
 		s.audit(audit.Event{
 			Kind:      audit.KindLeaseExpire,
 			SessionID: sessionID,
-			Principal: principal,
+			Principal: expired.principal,
 			Reason:    "lease expired",
 		})
 	}
@@ -82,8 +96,9 @@ func (s *Server) hasLease(sessionID, principal, op string) bool {
 
 // pendingPrincipal finds the requester a digest names, before decideOnePending
 // deletes the record. Empty digest means "the only waiting request"; the
-// dispatch path has already refused the ambiguous case.
-func (s *Server) pendingPrincipal(sessionID, digest string) string {
+// dispatch path has already refused the ambiguous case. It returns the
+// requester public key and display name.
+func (s *Server) pendingPrincipal(sessionID, digest string) (pub, name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, req := range s.pending {
@@ -93,9 +108,9 @@ func (s *Server) pendingPrincipal(sessionID, digest string) string {
 		if digest != "" && req.digest != digest {
 			continue
 		}
-		return req.principal
+		return req.principalPub, req.principal
 	}
-	return ""
+	return "", ""
 }
 
 // LeaseInfo is one active lease, for the local list command.
@@ -124,13 +139,22 @@ func (s *Server) leasesFor(sessionID string) []LeaseInfo {
 			ops = append(ops, op)
 		}
 		sort.Strings(ops)
+		name := l.principal
+		if name == "" {
+			name = strings.TrimPrefix(key, sessionID+"|")
+		}
 		out = append(out, LeaseInfo{
-			Principal: strings.TrimPrefix(key, sessionID+"|"),
+			Principal: name,
 			Expires:   l.expires,
 			Ops:       ops,
 		})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Principal < out[j].Principal })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Principal != out[j].Principal {
+			return out[i].Principal < out[j].Principal
+		}
+		return out[i].Expires.Before(out[j].Expires)
+	})
 	return out
 }
 

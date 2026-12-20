@@ -125,11 +125,14 @@ type Server struct {
 }
 
 type pendingAttach struct {
-	sessionID  string
-	principal  string
-	transport  string
-	remoteAddr string
-	at         time.Time
+	sessionID string
+	principal string
+	// principalPub is the requester public key. A granted lease binds to it,
+	// not to the display name.
+	principalPub string
+	transport    string
+	remoteAddr   string
+	at           time.Time
 	// digest is what an approval has to match, op and size are what the operator
 	// is shown, and request is the operator-facing summary of the whole request.
 	// No content: see describeRequest.
@@ -277,6 +280,7 @@ func (s *Server) requestApproval(st *connState, sessionID, digest, request, op s
 	if st.principal != nil {
 		req.principal = st.principal.Name
 	}
+	req.principalPub = gatePub(st.principal)
 	key := approvalKey(sessionID, gatePub(st.principal), digest)
 	s.mu.Lock()
 	if _, already := s.pending[key]; !already && s.countPendingLocked(sessionID, st.principal) >= pendingCap {
@@ -840,7 +844,7 @@ func (s *Server) gateAttach(st *connState, sessionID, op string, size int64) err
 	if !s.gated(st) {
 		return nil
 	}
-	if s.hasLease(sessionID, st.principal.Name, op) {
+	if s.hasLease(sessionID, gatePub(st.principal), op) {
 		return nil
 	}
 	// The digest is built here, from the request being served, so it describes
@@ -1049,9 +1053,9 @@ func (s *Server) dispatch(st *connState, f protocol.Frame) error {
 				}
 			}
 			// Resolved before decideOnePending deletes the record.
-			leasePrincipal := ""
+			var leasePub, leaseName string
 			if f.LeaseMS > 0 {
-				leasePrincipal = s.pendingPrincipal(f.SessionID, string(f.Data))
+				leasePub, leaseName = s.pendingPrincipal(f.SessionID, string(f.Data))
 			}
 			n := s.decideOnePending(f.SessionID, string(f.Data), true)
 			if n == 0 {
@@ -1062,7 +1066,7 @@ func (s *Server) dispatch(st *connState, f protocol.Frame) error {
 				return fmt.Errorf("session %s has nothing waiting for approval", f.SessionID)
 			}
 			if f.LeaseMS > 0 {
-				s.grantLease(f.SessionID, leasePrincipal, time.Duration(f.LeaseMS)*time.Millisecond)
+				s.grantLease(f.SessionID, leasePub, leaseName, time.Duration(f.LeaseMS)*time.Millisecond)
 			}
 			e := s.connEvent(st, audit.KindApprove)
 			e.SessionID = f.SessionID
