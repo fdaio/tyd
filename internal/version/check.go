@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"tyd/internal/safefile"
 )
 
 // Check state lives under ~/.tyd, next to the daemon state.
@@ -136,6 +138,6 @@ func writeCache(tag string) {
 		return
 	}
 	// Best effort: a failed cache write just means we check again next time.
-	_ = os.MkdirAll(filepath.Dir(p), 0o755)
-	_ = os.WriteFile(p, data, 0o644)
+	// safefile creates the state dir 0700 and writes the file 0600.
+	_ = safefile.WriteFile(p, data, 0o600)
 }
