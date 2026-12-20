@@ -758,6 +758,16 @@ func recordPairing(opts options, p peers.PairedPeer) error {
 	if err != nil {
 		return err
 	}
+	// A nickname from the Control Panel is not covered by the pairing proof.
+	// Keep one peer per nickname by dropping a duplicate from the new entry.
+	if p.Nickname != "" {
+		for _, cur := range f.Peers {
+			if cur.ID != p.ID && cur.Nickname == p.Nickname {
+				p.Nickname = ""
+				break
+			}
+		}
+	}
 	f.Upsert(p)
 	return peers.SavePaired(path, f)
 }
