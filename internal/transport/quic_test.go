@@ -231,3 +231,54 @@ func TestPreferNonLoopback(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestQUICCloseKeepsFinalBytesAndCloses(t *testing.T) {
+	dir := t.TempDir()
+	ln, fp, err := ListenQUIC("127.0.0.1:0", filepath.Join(dir, "c.crt"), filepath.Join(dir, "c.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	got := make(chan string, 1)
+	closed := make(chan struct{}, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		if _, err := c.Write([]byte("hi")); err != nil {
+			return
+		}
+		b, _ := io.ReadAll(c)
+		got <- string(b)
+		_ = c.Close()
+		<-c.(*wrapped).Conn.(*quicStreamConn).sess.Context().Done()
+		closed <- struct{}{}
+	}()
+	c, err := DialQUICFingerprint(ln.Addr().String(), fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 2)
+	if _, err := io.ReadFull(c, buf); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Write([]byte("last")); err != nil {
+		t.Fatal(err)
+	}
+	clientSess := c.(*wrapped).Conn.(*quicStreamConn).sess
+	_ = c.Close()
+	if s := <-got; s != "last" {
+		t.Fatalf("server read %q, want last", s)
+	}
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("server session did not close")
+	}
+	select {
+	case <-clientSess.Context().Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("client session did not close after the server closed")
+	}
+}
