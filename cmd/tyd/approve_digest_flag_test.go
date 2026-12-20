@@ -117,3 +117,33 @@ func TestDigestIsInTheApproveHelp(t *testing.T) {
 		t.Errorf("tyd session approve help does not mention --digest:\n%s", usage)
 	}
 }
+
+func TestApproveDigestEqualsForm(t *testing.T) {
+	opts, err := parseArgs([]string{"session", "approve", "sess1", "--digest=abc123"})
+	if err != nil {
+		t.Fatalf("rejected: %v", err)
+	}
+	if got := approveDigestArg(opts.rest[1:]); got != "abc123" {
+		t.Fatalf("digest = %q, want abc123", got)
+	}
+	if got := approveSessionRef(opts.rest[1:]); got != "sess1" {
+		t.Fatalf("session ref = %q, want sess1", got)
+	}
+}
+
+func TestApproveSessionRefSkipsOptions(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"sess1", "--digest", "abc"}, "sess1"},
+		{[]string{"--digest", "abc", "sess1"}, "sess1"},
+		{[]string{"--digest=abc", "sess1"}, "sess1"},
+		{[]string{"--lease", "5m", "sess1"}, "sess1"},
+		{[]string{"--lease=5m", "sess1", "--digest", "abc"}, "sess1"},
+	} {
+		if got := approveSessionRef(tc.args); got != tc.want {
+			t.Errorf("approveSessionRef(%q) = %q, want %q", tc.args, got, tc.want)
+		}
+	}
+}

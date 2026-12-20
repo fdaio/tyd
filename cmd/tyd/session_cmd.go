@@ -254,7 +254,7 @@ func runSession(opts options) error {
 		if err != nil {
 			return err
 		}
-		sid, err := resolveSessionRef(opts, firstArg(args))
+		sid, err := resolveSessionRef(opts, approveSessionRef(args))
 		if err != nil {
 			return fmt.Errorf("usage: tyd session approve [session_id|alias]: %w", err)
 		}
@@ -635,9 +635,29 @@ func writeSessionList(w io.Writer, rows []sessionListRow, color bool) {
 // has to say which. Without it the daemon refuses and lists them, rather than
 // deciding the first one for them.
 func approveDigestArg(args []string) string {
-	for i := 0; i < len(args)-1; i++ {
-		if args[i] == "--digest" {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--digest" && i+1 < len(args) {
 			return args[i+1]
+		}
+		if strings.HasPrefix(args[i], "--digest=") {
+			return strings.TrimPrefix(args[i], "--digest=")
+		}
+	}
+	return ""
+}
+
+// approveSessionRef returns the first argument that is not a digest or lease
+// option or its value, so the session id resolves whether it comes before or
+// after the options.
+func approveSessionRef(args []string) string {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--digest" || a == "--lease":
+			i++
+		case strings.HasPrefix(a, "--digest=") || strings.HasPrefix(a, "--lease="):
+		default:
+			return a
 		}
 	}
 	return ""
