@@ -110,6 +110,9 @@ type PendingApproval struct {
 type Server struct {
 	cfg Config
 
+	// createMu makes the session-limit check and the create one step, so two
+	// concurrent creates cannot both pass a bound with one slot left.
+	createMu      sync.Mutex
 	mu            sync.Mutex
 	listeners     []net.Listener
 	conns         map[string]*connState
@@ -951,9 +954,6 @@ func (s *Server) dispatch(st *connState, f protocol.Frame) error {
 		if err := s.require(st, auth.CapCreate, ""); err != nil {
 			return err
 		}
-		if err := s.checkSessionLimits(st); err != nil {
-			return err
-		}
 		shell, cwd, err := s.cfg.Sandbox.ResolveSession(f.Shell, f.Cwd)
 		if err != nil {
 			return err
@@ -968,6 +968,11 @@ func (s *Server) dispatch(st *connState, f protocol.Frame) error {
 			PeerID:   st.principal.Name,
 			Sandbox:  s.cfg.Sandbox,
 		}
+		s.createMu.Lock()
+		if err := s.checkSessionLimits(st); err != nil {
+			s.createMu.Unlock()
+			return err
+		}
 		var sess *session.Session
 		gated := s.gated(st)
 		if gated {
@@ -976,12 +981,15 @@ func (s *Server) dispatch(st *connState, f protocol.Frame) error {
 			sess, err = s.cfg.Mgr.Create(opts)
 		}
 		if err != nil {
+			s.createMu.Unlock()
 			return err
 		}
 		if err := s.cfg.Trust.Grant(st.principal.Pub, sess.ID, auth.OwnerCaps...); err != nil {
+			s.createMu.Unlock()
 			_ = s.cfg.Mgr.Close(sess.ID)
 			return err
 		}
+		s.createMu.Unlock()
 		kind := audit.KindCreate
 		if gated {
 			kind = audit.KindCreatePending
