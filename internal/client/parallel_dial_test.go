@@ -208,6 +208,32 @@ func TestOneCandidateKeepsTheSerialPath(t *testing.T) {
 	}
 }
 
+// A winning connection that fails to log in is still the dialer's to close.
+// The race path calls login directly, so nothing else closes it.
+func TestRacingDialClosesWinnerWhenLoginFails(t *testing.T) {
+	rec := &dialRecord{}
+	oldVerify, oldLogin := verifyForTest, loginForTest
+	verifyForTest = fakeVerify(rec, map[string]time.Duration{
+		"a": 10 * time.Millisecond,
+		"b": 20 * time.Millisecond,
+	})
+	loginForTest = func(context.Context, *Conn, []byte, Endpoint, ed25519.PrivateKey) error {
+		return errors.New("untrusted public key")
+	}
+	t.Cleanup(func() { verifyForTest, loginForTest = oldVerify, oldLogin })
+
+	c, _, err := dialCandidates(t.Context(), testEndpoint(), nil, []string{"a", "b"})
+	if err == nil || c != nil {
+		t.Fatalf("dialCandidates = %v, %v; want a login failure", c, err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	for _, addr := range rec.opened {
+		if !rec.wasClosed(addr) {
+			t.Errorf("candidate %q opened and was never closed after login failed", addr)
+		}
+	}
+}
+
 // fakeConn is a connection that only knows what it is and when it closed.
 type fakeConn struct {
 	addr string
