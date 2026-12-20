@@ -5,8 +5,11 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"io"
 	"net"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/quic-go/quic-go"
@@ -160,14 +163,49 @@ func DialQUICFingerprintContext(ctx context.Context, addr, certFP string) (Conn,
 	}), nil
 }
 
+func (c *quicStreamConn) Write(b []byte) (int, error) { return c.stream.Write(b) }
+
+// closeGrace bounds how long Close waits for the peer's FIN before it aborts
+// the session. Aborting earlier can drop the last stream bytes in flight.
+var closeGrace = time.Second
+
 type quicStreamConn struct {
-	stream *quic.Stream
-	sess   *quic.Conn
+	stream   *quic.Stream
+	sess     *quic.Conn
+	closed   atomic.Bool
+	readEOF  atomic.Bool
+	abortOne sync.Once
 }
 
-func (c *quicStreamConn) Read(b []byte) (int, error)         { return c.stream.Read(b) }
-func (c *quicStreamConn) Write(b []byte) (int, error)        { return c.stream.Write(b) }
-func (c *quicStreamConn) Close() error                       { return c.stream.Close() }
+func (c *quicStreamConn) abort() {
+	c.abortOne.Do(func() {
+		_ = c.sess.CloseWithError(0, "closed")
+	})
+}
+
+func (c *quicStreamConn) Read(b []byte) (int, error) {
+	n, err := c.stream.Read(b)
+	if err == io.EOF {
+		c.readEOF.Store(true)
+		if c.closed.Load() {
+			c.abort()
+		}
+	}
+	return n, err
+}
+func (c *quicStreamConn) Close() error {
+	err := c.stream.Close()
+	c.closed.Store(true)
+	if c.readEOF.Load() {
+		c.abort()
+		return err
+	}
+	// Each connection uses one stream. Close the session once the peer has
+	// had a moment to read the FIN and close its side, or its socket stays
+	// open until the idle timeout.
+	time.AfterFunc(closeGrace, c.abort)
+	return err
+}
 func (c *quicStreamConn) LocalAddr() net.Addr                { return c.sess.LocalAddr() }
 func (c *quicStreamConn) RemoteAddr() net.Addr               { return c.sess.RemoteAddr() }
 func (c *quicStreamConn) SetDeadline(t time.Time) error      { return c.stream.SetDeadline(t) }
