@@ -224,6 +224,15 @@ func peerEndpointInfo(opts options, peerID string) (client.Endpoint, string, err
 	if err != nil {
 		return client.Endpoint{}, "", err
 	}
+	// Verify the signed record before showing or dialling it. A nil error with
+	// an empty Addr means no pinned key exists, which keeps the old display.
+	rec, err := verifyEndpointRecord(opts, peerID, raw)
+	if err != nil {
+		return client.Endpoint{}, "", fmt.Errorf("published endpoint not verified: %w", err)
+	}
+	if rec.Addr != "" {
+		raw.Addr, raw.Candidates, raw.CertFP, raw.Transport = rec.Addr, rec.Candidates, rec.CertFP, rec.Transport
+	}
 	kind := transport.KindTLS
 	transportName := "tls"
 	if strings.EqualFold(raw.Transport, "quic") {
