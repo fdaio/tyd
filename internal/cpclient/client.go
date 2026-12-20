@@ -33,6 +33,21 @@ var cpTransport = func() *http.Transport {
 	return t
 }()
 
+// maxResponseBody bounds a Control Panel response, matching the CP's own
+// request limit. A response past the limit is an error, not a partial read.
+const maxResponseBody = 1 << 20
+
+func readResponse(res *http.Response) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxResponseBody {
+		return nil, fmt.Errorf("cp response exceeds %d bytes", maxResponseBody)
+	}
+	return body, nil
+}
+
 func New(baseURL string) *Client {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" {
@@ -144,7 +159,10 @@ func (c *Client) ListPeers(daemonID, publicKey string) ([]controlpanel.Peer, err
 		return nil, err
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
+	body, err := readResponse(res)
+	if err != nil {
+		return nil, err
+	}
 	if res.StatusCode >= 300 {
 		return nil, fmt.Errorf("cp list peers: %s: %s", res.Status, strings.TrimSpace(string(body)))
 	}
@@ -211,7 +229,10 @@ func (c *Client) GetEndpointFull(daemonID string) (*controlpanel.EndpointRespons
 		return nil, err
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
+	body, err := readResponse(res)
+	if err != nil {
+		return nil, err
+	}
 	if res.StatusCode >= 300 {
 		return nil, fmt.Errorf("cp get endpoint: %s: %s", res.Status, strings.TrimSpace(string(body)))
 	}
@@ -242,7 +263,10 @@ func (c *Client) RevokePeer(daemonID, publicKey, peerID string) error {
 		return err
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
+	body, err := readResponse(res)
+	if err != nil {
+		return err
+	}
 	if res.StatusCode >= 300 {
 		return fmt.Errorf("cp revoke peer: %s: %s", res.Status, strings.TrimSpace(string(body)))
 	}
@@ -264,7 +288,10 @@ func (c *Client) put(path string, in, out any) error {
 		return err
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
+	body, err := readResponse(res)
+	if err != nil {
+		return err
+	}
 	if res.StatusCode >= 300 {
 		return fmt.Errorf("cp %s: %s: %s", path, res.Status, strings.TrimSpace(string(body)))
 	}
@@ -284,7 +311,10 @@ func (c *Client) post(path string, in, out any) error {
 		return err
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
+	body, err := readResponse(res)
+	if err != nil {
+		return err
+	}
 	if res.StatusCode >= 300 {
 		return fmt.Errorf("cp %s: %s: %s", path, res.Status, strings.TrimSpace(string(body)))
 	}
