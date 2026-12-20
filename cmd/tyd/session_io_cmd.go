@@ -82,7 +82,7 @@ func runSessionSend(opts options) error {
 	var data []byte
 	switch {
 	case *stdin:
-		data, err = io.ReadAll(os.Stdin)
+		data, err = readSendStdin(os.Stdin)
 		if err != nil {
 			return err
 		}
@@ -131,6 +131,21 @@ func runSessionSend(opts options) error {
 	return nil
 }
 
+// maxSendStdin matches the server's send frame cap. Refuse an oversized input
+// locally instead of reading all of it into memory first.
+const maxSendStdin = 64 << 10
+
+func readSendStdin(r io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxSendStdin+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxSendStdin {
+		return nil, fmt.Errorf("send input is larger than %d bytes", maxSendStdin)
+	}
+	return data, nil
+}
+
 // sendRecord is the --json output of a send. Cursor is the output position from
 // before the write, so the caller can read only what its keys produced.
 type sendRecord struct {
@@ -172,6 +187,9 @@ func runSessionRead(opts options) error {
 	}
 	if err := fs.Parse(flagArgs); err != nil {
 		return fmt.Errorf("usage: tyd session read <session_id|alias> [--cursor N] [--epoch E] [--wait D] [--json] [--follow]: %w", err)
+	}
+	if *maxBytes < 0 {
+		return fmt.Errorf("--max-bytes must not be negative")
 	}
 	rest := pos
 	if len(rest) == 0 {
