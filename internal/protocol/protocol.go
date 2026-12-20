@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -154,12 +155,14 @@ func ReadFrame(r io.Reader) (Frame, error) {
 	if n == 0 || n > MaxFrame {
 		return Frame{}, fmt.Errorf("invalid frame length %d", n)
 	}
-	body := make([]byte, n)
-	if _, err := io.ReadFull(r, body); err != nil {
+	// Grow the buffer as bytes arrive instead of allocating n up front: an
+	// unauthenticated peer can claim 1 MiB in a 4-byte header and stall.
+	var buf bytes.Buffer
+	if _, err := io.CopyN(&buf, r, int64(n)); err != nil {
 		return Frame{}, err
 	}
 	var f Frame
-	if err := json.Unmarshal(body, &f); err != nil {
+	if err := json.Unmarshal(buf.Bytes(), &f); err != nil {
 		return Frame{}, err
 	}
 	return f, nil
