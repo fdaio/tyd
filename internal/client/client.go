@@ -1275,6 +1275,7 @@ func dialCandidates(ctx context.Context, ep Endpoint, key ed25519.PrivateKey, ad
 		}(len(addrs) - i - 1)
 
 		if err := doLogin(ctx, r.conn, r.binder, ep, key); err != nil {
+			_ = r.conn.Close()
 			msg := fmt.Sprintf("%s connected but would not log in: %v", r.addr, err)
 			return nil, append(errs, msg), errors.New(msg)
 		}
