@@ -5,7 +5,9 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"tyd/internal/client"
 	"tyd/internal/transport"
@@ -107,5 +109,13 @@ func TestEnsureLocalDaemonStartsWhenDown(t *testing.T) {
 	}
 	if !localDaemonReady(sock) {
 		t.Fatal("socket should be ready after ensure")
+	}
+}
+
+func TestDaemonArgsForwardSendTimeoutWithoutLogMax(t *testing.T) {
+	args := daemonArgs(options{socket: "/tmp/s.sock", sessionSendTimeout: 3 * time.Second})
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "--session-send-timeout 3s") {
+		t.Fatalf("daemon args dropped the send timeout: %v", args)
 	}
 }
