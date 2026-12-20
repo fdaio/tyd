@@ -333,7 +333,16 @@ func (a *agent) handleAttach(conn net.Conn, f protocol.Frame) {
 		}
 		switch rf.Type {
 		case protocol.TypeWrite:
-			if _, err := a.pty.Write(rf.Data); err != nil {
+			// shellExit clears a.pty under a.mu. Read it under the same lock so
+			// the field does not race with the shell going away.
+			a.mu.Lock()
+			ptmx := a.pty
+			a.mu.Unlock()
+			if ptmx == nil {
+				a.clearAttach(p)
+				return
+			}
+			if _, err := ptmx.Write(rf.Data); err != nil {
 				a.clearAttach(p)
 				return
 			}
