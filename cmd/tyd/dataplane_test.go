@@ -414,3 +414,15 @@ func TestResolveDataListenUnregisteredIsOff(t *testing.T) {
 		t.Fatalf("addr=%q fallback=%q remember=%v", addr, fallback, remember)
 	}
 }
+
+func TestApprovalModeNotice(t *testing.T) {
+	if got := approvalModeNotice(controlpanel.ApprovalFull); !strings.Contains(got, "NOT asked") {
+		t.Fatalf("full mode notice = %q, want the warning that remote peers are not asked", got)
+	}
+	if got := approvalModeNotice(controlpanel.ApprovalPre); got != "tyd approval mode pre\n" {
+		t.Fatalf("pre mode notice = %q", got)
+	}
+	if got := approvalModeNotice(controlpanel.ApprovalPost); got != "tyd approval mode post\n" {
+		t.Fatalf("post mode notice = %q", got)
+	}
+}

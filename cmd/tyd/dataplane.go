@@ -140,13 +140,8 @@ func runUp(opts options) error {
 	if !sandboxSpec.IsHost() {
 		fmt.Fprintf(os.Stderr, "tyd sessions run in %s\n", sandboxSpec.Describe())
 	}
-	if approvalMode != controlpanel.ApprovalFull {
-		if approvalMode == controlpanel.ApprovalFull {
-			fmt.Fprintln(os.Stderr, "tyd approval mode full: remote peers are NOT asked before attaching or watching.")
-			fmt.Fprintln(os.Stderr, "tyd   This is the default for a fresh install; use --approval pre to review each request.")
-		} else {
-			fmt.Fprintf(os.Stderr, "tyd approval mode %s\n", approvalMode)
-		}
+	if notice := approvalModeNotice(approvalMode); notice != "" {
+		fmt.Fprint(os.Stderr, notice)
 	}
 	if opts.auditLog != "" {
 		fmt.Fprintf(os.Stderr, "tyd audit log %s\n", opts.auditLog)
@@ -202,6 +197,16 @@ func runUp(opts options) error {
 	<-ch
 	close(stop)
 	return srv.Close()
+}
+
+// approvalModeNotice is the startup line for the configured approval mode.
+// Full mode warns because it is the permissive default.
+func approvalModeNotice(mode string) string {
+	if mode == controlpanel.ApprovalFull {
+		return "tyd approval mode full: remote peers are NOT asked before attaching or watching.\n" +
+			"tyd   This is the default for a fresh install; use --approval pre to review each request.\n"
+	}
+	return fmt.Sprintf("tyd approval mode %s\n", mode)
 }
 
 // loadPeerState reads peers.json once into memory. An unreadable file is set
