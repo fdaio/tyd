@@ -3,6 +3,7 @@ package live
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -132,6 +133,50 @@ func TestAttachPreemptsStuckSend(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("preempt took %s, an attach must not wait on a send", elapsed)
+	}
+}
+
+// A send admitted just before an attach must not type once the writer starts.
+// The attach bumps sendGen while the job is still in the queue; the job keeps
+// the generation it was admitted under, so the writer sees the mismatch.
+func TestGenerationBumpBeforeWriterStartsTypesNothing(t *testing.T) {
+	var written atomic.Int64
+	a := &agent{
+		dir:       t.TempDir(),
+		meta:      Meta{SendTimeout: time.Minute},
+		cmdDone:   make(chan struct{}),
+		shellDone: make(chan struct{}),
+		writePTY: func(p []byte) (int, error) {
+			written.Add(int64(len(p)))
+			return len(p), nil
+		},
+		sendQueue: make(chan *sendJob, 8),
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.awaitSendGen(make([]byte, 2048), a.sendGen.Load())
+		done <- err
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for len(a.sendQueue) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("send was not queued")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	// An attach takes the slot before the writer picks up the job.
+	a.sendGen.Add(1)
+	go a.sendWriter()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errPreempted) {
+			t.Fatalf("err = %v, want errPreempted", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("send did not finish")
+	}
+	if got := written.Load(); got != 0 {
+		t.Fatalf("writer typed %d bytes after the attach took the slot", got)
 	}
 }
 
