@@ -42,7 +42,7 @@ daily build on purpose by fetching its archive from the release page.
 
 Because the archive name now includes the architecture, an `install.sh` copied
 before this change asks for `tyd-<os>.tar.gz` and fails after the next daily
-release. Fetch the script again (`curl -fsSL https://app.getfda.dev/install.sh | sh`).
+release. Fetch the script again (`curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --platform https://cp.example.com`).
 
 ## Run the daemon
 
@@ -172,10 +172,9 @@ re-terminating TLS to impersonate a peer. See
 the metadata a relay can still observe. While a splice is up, the relay pings
 each WebSocket leg every 15s.
 Those frames stay out of the terminal byte stream and keep a quiet session from
-being cut by Cloudflare's idle timeout (about 100s). The default is the Control
-Panel's own `/relay`
-(`https://app.getfda.dev/relay`); a dedicated process is optional
-(`make relay`, `go run ./cmd/relay`, or the compose `relay` service). Phase
+being cut by proxy idle timeouts (about 100s). The relay is off by default;
+point `--relay` at a self-hosted Control Panel's `/relay` or a dedicated
+process (`make relay`, `go run ./cmd/relay`, or the compose `relay` service). Phase
 status:
 [requirements/dataplane-networking.md](requirements/dataplane-networking.md).
 
@@ -326,7 +325,9 @@ Notes:
   compiles once and `docker compose up -d` just packs the image.
 - `install.sh` is still served at `/install.sh`. The binary is downloaded from
   `https://github.com/fdaio/tyd/releases/latest/download/tyd-<os>-<arch>.tar.gz`.
-- `--platform` is only needed for a custom or local Control Panel.
+  Set `TYD_CP_BASE_URL` to this Control Panel's public URL so invite links and
+  the served install script name it.
+- `--platform` is required on both ends because no hosted Control Panel exists.
 - The container listens on `0.0.0.0:8080` with no TLS — terminate at the edge
   (e.g. Cloudflare). Compose caps it at 0.5 CPU and 128 MB. The HTTP server sets
   header, read, write, and idle timeouts, and caps a JSON body at 1 MiB.

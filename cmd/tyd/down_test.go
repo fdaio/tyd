@@ -162,7 +162,7 @@ exit 1`)
 func TestStopDaemonLaunchd(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	plist := filepath.Join(home, "Library", "LaunchAgents", "dev.getfda.tyd.plist")
+	plist := filepath.Join(home, "Library", "LaunchAgents", "io.github.fdaio.tyd.plist")
 	if err := os.MkdirAll(filepath.Dir(plist), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestStopDaemonLaunchd(t *testing.T) {
 	logPath := filepath.Join(bin, "calls.log")
 	fakeCommand(t, bin, "launchctl", `
 case "$1" in
-  list) echo "- 0 dev.getfda.tyd"; exit 0 ;;
+  list) echo "- 0 io.github.fdaio.tyd"; exit 0 ;;
   unload) echo "unload $2" >> "$FAKE_LOG"; exit 0 ;;
 esac
 exit 1`)
@@ -197,5 +197,39 @@ exit 1`)
 	}
 	if !strings.Contains(string(calls), "unload") {
 		t.Fatalf("launchctl unload was not called: %q", calls)
+	}
+}
+
+func TestStopDaemonLaunchdRemovesLegacyAgent(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	legacy := filepath.Join(home, "Library", "LaunchAgents", "com.example.tyd.plist")
+	if err := os.MkdirAll(filepath.Dir(legacy), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte("plist"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	logPath := filepath.Join(bin, "calls.log")
+	fakeCommand(t, bin, "launchctl", `
+case "$1" in
+  list) echo "- 0 com.example.tyd"; exit 0 ;;
+  unload) echo "unload $2" >> "$FAKE_LOG"; exit 0 ;;
+esac
+exit 1`)
+	fakeCommand(t, bin, "systemctl", "exit 1")
+	t.Setenv("FAKE_LOG", logPath)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	res, err := stopDaemon(options{socket: paths.DefaultSocket()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.stopped || !strings.Contains(strings.Join(res.hints, " "), "com.example.tyd") {
+		t.Fatalf("legacy agent not stopped: %+v", res)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("legacy plist still present: %v", err)
 	}
 }

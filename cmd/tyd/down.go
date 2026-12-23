@@ -159,21 +159,47 @@ func stopLaunchdAgent() (bool, string, error) {
 	if err != nil {
 		return false, "", nil
 	}
-	plist := filepath.Join(home, "Library", "LaunchAgents", "dev.getfda.tyd.plist")
-	if _, err := os.Stat(plist); err != nil {
+	dir := filepath.Join(home, "Library", "LaunchAgents")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
 		return false, "", nil
 	}
 	if _, err := exec.LookPath("launchctl"); err != nil {
 		return false, "", nil
 	}
 	out, err := exec.Command("launchctl", "list").Output()
-	if err != nil || !strings.Contains(string(out), "dev.getfda.tyd") {
+	if err != nil {
 		return false, "", nil
 	}
-	if out, err := exec.Command("launchctl", "unload", plist).CombinedOutput(); err != nil {
-		return false, "", fmt.Errorf("launchctl unload %s: %v: %s", plist, err, strings.TrimSpace(string(out)))
+	loaded := string(out)
+	stopped := false
+	var labels []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasSuffix(name, ".tyd.plist") {
+			continue
+		}
+		label := strings.TrimSuffix(name, ".plist")
+		if !strings.Contains(loaded, label) {
+			continue
+		}
+		plist := filepath.Join(dir, name)
+		if out, err := exec.Command("launchctl", "unload", plist).CombinedOutput(); err != nil {
+			return false, "", fmt.Errorf("launchctl unload %s: %v: %s", plist, err, strings.TrimSpace(string(out)))
+		}
+		if name != "io.github.fdaio.tyd.plist" {
+			_ = os.Remove(plist)
+		}
+		stopped = true
+		labels = append(labels, label)
 	}
-	return true, "unloaded dev.getfda.tyd; start it again with 'tyd up' or reinstall the service", nil
+	if !stopped {
+		return false, "", nil
+	}
+	return true, "unloaded " + strings.Join(labels, ", ") + "; start it again with 'tyd up' or reinstall the service", nil
 }
 
 func terminatePID(pid int) error {

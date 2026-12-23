@@ -130,7 +130,7 @@ Accepted as `--flag value` or `--flag=value`, before or after the command.
 | `--advertise HOST` | Host to prefer in published candidates | interface IPs |
 | `--addr HOST:PORT` | TLS client endpoint (overrides `--socket` for that command) | — |
 | `--peer ID\|NICK` | Target a paired peer for session dial commands | recent, else single outbound; otherwise an error |
-| `--relay URL[,URL…]\|off` | Dual-NAT rendezvous; offer on and fall back to each in turn | `https://app.getfda.dev/relay` |
+| `--relay URL[,URL…]\|off` | Dual-NAT rendezvous; offer on and fall back to each in turn (self-hosted) | `off` |
 | `--tls-cert PATH` | Server certificate / client pin | `~/.tyd/server.crt` |
 | `--tls-key PATH` | Server key | `~/.tyd/server.key` |
 
@@ -144,7 +144,7 @@ Accepted as `--flag value` or `--flag=value`, before or after the command.
 | `--aliases PATH` | Session aliases file | `~/.tyd/aliases.json` |
 | `--recent PATH` | Recent peer/session file | `~/.tyd/recent.json` |
 | `--archive PATH` | Archive marks and use clocks | `~/.tyd/archive.json` |
-| `--platform URL` | Control Panel URL | `https://app.getfda.dev` |
+| `--platform URL` | Self-hosted Control Panel URL | none (required to register or accept) |
 
 ### Behavior
 

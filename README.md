@@ -11,8 +11,8 @@ then creates or attaches sessions; the shell keeps running when the client goes
 away. tyd is not an agent, not a VPN, and not a file-transfer tool.
 
 Not related to [ttyd](https://github.com/tsl0922/ttyd) (share your terminal over
-the web). `app.getfda.dev` is fdaio's hosted Control Panel; point `--platform` at
-your own instance to keep pairing metadata inside your network.
+the web). Control Panel and relay are not hosted: deploy your own and pass
+`--platform` (and `--relay` if you need dual-NAT fallback).
 [docs/connect.md](docs/connect.md)
 
 ## Why tyd
@@ -62,7 +62,7 @@ adds nothing: [docs/alternatives.md](docs/alternatives.md)
 ## Install
 
 ```bash
-curl -fsSL https://app.getfda.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --platform https://cp.example.com
 ```
 
 Per-user install, no sudo. What it does:
@@ -84,11 +84,25 @@ Prefer to read it first? Fetch the script out of this repository:
 curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh -o install.sh && less install.sh
 ```
 
-`app.getfda.dev/install.sh` serves that same file. The installer verifies the
-archive against the release's `checksums.txt` and refuses a mismatch. The
-archives are not signed; the checksum is what the install path verifies, and
-GitHub publishes the same digest on the
+A self-hosted Control Panel serves the same file at `/install.sh`. The
+installer verifies the archive against the release's `checksums.txt` and
+refuses a mismatch. The archives are not signed; the checksum is what the
+install path verifies, and GitHub publishes the same digest on the
 [release page](https://github.com/fdaio/tyd/releases/latest).
+
+### Self-host the Control Panel and relay
+
+tyd does not host either service. Pairing needs your own Control Panel; pass
+`--platform https://cp.example.com` to both ends. A dedicated relay is optional
+and off by default. Deploy both from this repository with Docker Compose:
+
+```bash
+cp .env.example .env    # set TYD_CP_BASE_URL to your public Control Panel URL
+docker compose up -d --build
+```
+
+See [docs/operations.md](docs/operations.md#docker-compose-control-panel) for the
+compose recipe and relay options.
 
 > Saved `install.sh` from before 2026-09-28? Fetch it again: release archives are
 > now named per architecture, so an old copy asks for a name that no longer
@@ -97,8 +111,8 @@ GitHub publishes the same digest on the
 Non-interactive installs:
 
 ```bash
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --agent
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --client --accept TOKEN
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --agent --platform https://cp.example.com
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --client --platform https://cp.example.com --accept TOKEN
 ```
 
 Supported platforms: Linux, macOS 13 Ventura or later, FreeBSD on amd64 and
@@ -125,13 +139,13 @@ to revoke. `invite` prints the peer command to run:
 ```
 Invite minted.
 
-  url                   https://app.getfda.dev/tyd/6cbf1a02e8d94715
+  url                   https://cp.example.com/tyd/6cbf1a02e8d94715
   approval              pre
   invite ttl            10m0s
-  relay                 https://app.getfda.dev/relay (offers on tyd up)
+  relay                 off
 
 Copy and run on the peer:
-  tyd accept 8f1d4c60b29a4e37
+  tyd --platform https://cp.example.com accept 8f1d4c60b29a4e37
 ```
 
 `url` is this daemon's page on the Control Panel, not a credential. The token on
@@ -194,7 +208,7 @@ Then stop the daemon and its autostart entry:
 systemctl --user disable --now tyd.service && rm ~/.config/systemd/user/tyd.service
 loginctl disable-linger "$(id -un)"   # the installer turns this on
 # macOS (LaunchAgent)
-launchctl unload ~/Library/LaunchAgents/dev.getfda.tyd.plist
+launchctl unload ~/Library/LaunchAgents/io.github.fdaio.tyd.plist
 # nohup fallback
 kill "$(cat ~/.tyd/tyd.pid)"
 ```

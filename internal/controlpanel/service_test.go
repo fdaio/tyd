@@ -687,7 +687,7 @@ func TestInstallScriptHTTP(t *testing.T) {
 	if !bytes.HasPrefix(body, []byte("#!/bin/sh")) {
 		t.Fatalf("prefix %q", body[:min(40, len(body))])
 	}
-	if !bytes.Contains(body, []byte("https://app.getfda.dev/install.sh")) {
+	if !bytes.Contains(body, []byte("https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh")) {
 		t.Fatal("expected production install URL in script")
 	}
 	// The archive name carries os+arch: one download per platform instead of a

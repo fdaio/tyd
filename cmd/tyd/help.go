@@ -94,7 +94,7 @@ func writeRootHelp(w io.Writer, color bool) {
 		{"--advertise HOST", "Host to prefer in CP candidates (default: auto interface IPs)"},
 		{"--addr HOST:PORT", "TLS client endpoint (local override)"},
 		{"--peer ID|NICK", "Target paired peer for session commands"},
-		{"--relay URL|off", fmt.Sprintf("Dual-NAT rendezvous; comma-separated for several (default %s; off disables)", paths.DefaultRelay())},
+		{"--relay URL|off", "Dual-NAT rendezvous; comma-separated for several (self-hosted; default off)"},
 		{"--tls-cert PATH", fmt.Sprintf("Server cert / client pin (default %s)", paths.DefaultServerCert())},
 		{"--tls-key PATH", "Server key"},
 	}, color)
@@ -107,7 +107,7 @@ func writeRootHelp(w io.Writer, color bool) {
 		{"--aliases PATH", fmt.Sprintf("Session aliases file (default %s)", paths.DefaultAliases())},
 		{"--recent PATH", fmt.Sprintf("Recent peer/session file (default %s)", paths.DefaultRecent())},
 		{"--archive PATH", fmt.Sprintf("Archive marks and use clocks (default %s)", paths.Archive())},
-		{"--platform URL", fmt.Sprintf("Control Panel URL (default %s)", paths.DefaultPlatform())},
+		{"--platform URL", "Self-hosted Control Panel URL (required for pairing unless saved)"},
 	}, color)
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "  Behavior:")

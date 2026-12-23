@@ -6,11 +6,12 @@ then creates or attaches sessions. Session bytes never go through the Control Pa
 ## Install
 
 ```bash
-curl -fsSL https://app.getfda.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --platform https://cp.example.com
 ```
 
-The script is served by the Control Panel. The binary comes from the latest
-GitHub Release (`tyd-<os>-<arch>.tar.gz`).
+The script comes from GitHub and the binary comes from the latest GitHub
+Release (`tyd-<os>-<arch>.tar.gz`). The Control Panel is self-hosted: pass
+`--platform https://cp.example.com` (your own URL) for registration and pairing.
 
 - **Human, TTY:** choose server or client. After a server install you can mint an
   invite and copy one client command. It is printed once, on stderr, so the two
@@ -20,10 +21,10 @@ GitHub Release (`tyd-<os>-<arch>.tar.gz`).
 
 ```bash
 # Server, non-interactive: install, register, print the client command
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --agent
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --agent --platform https://cp.example.com
 
 # Client: install and accept an invite
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --client --accept TOKEN
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --client --platform https://cp.example.com --accept TOKEN
 ```
 
 **Do not use sudo.** tyd holds your own shells, so everything installs for the
@@ -32,8 +33,8 @@ the daemon runs under **systemd --user** (Linux), a **LaunchAgent** (macOS 13+),
 **nohup** if neither is available. There is no system-wide service.
 
 Environment overrides: `TYD_PLATFORM` (Control Panel URL), `TYD_BINDIR`,
-`TYD_RELEASE_URL`, `TYD_INSTALL_URL`. A custom Control Panel otherwise needs
-`--platform URL` or `TYD_PLATFORM`.
+`TYD_RELEASE_URL`, `TYD_INSTALL_URL`. Pairing always needs `--platform URL` or
+`TYD_PLATFORM` because there is no hosted Control Panel.
 
 ## Pair
 
@@ -47,7 +48,7 @@ tyd invite --no-wait   # mint a token (10 minute TTL)
 Hand the peer the token, as a one-liner:
 
 ```bash
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --client --accept TOKEN
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --client --platform https://cp.example.com --accept TOKEN
 ```
 
 or, if tyd is already installed there:
@@ -149,7 +150,8 @@ drop out of `session list`; both are described in
 Pairing metadata stays on the Control Panel; TTY bytes are never stored there.
 After pairing, the client tries the server's published **QUIC** candidates first.
 If every direct dial fails — typical when both sides are behind NAT with no public
-address — tyd falls back to a **relay** (default `https://app.getfda.dev/relay`
+address — tyd falls back to a **relay** (off by default; `--relay` names a
+self-hosted one, e.g. `https://relay.example.com`
 on the CP origin). The relay splices the two WebSockets and the peers run TLS
 1.3 inside that splice, so it carries ciphertext; it can still see addresses,
 timing, byte counts and the ids it matches on. Direct first, rendezvous last.

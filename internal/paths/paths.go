@@ -80,11 +80,10 @@ func DataPlanePort() string {
 	return filepath.Join(DefaultDir(), "dataplane.json")
 }
 
-// DefaultRelay is the public rendezvous for dual-NAT fallback.
-// Served as WebSocket on the Control Panel (/relay) so Cloudflare HTTPS works.
-// Override with --relay; use --relay off to disable.
+// DefaultRelay is off: there is no public relay. Point --relay at a
+// self-hosted relay (or Control Panel /relay) to enable dual-NAT fallback.
 func DefaultRelay() string {
-	return "https://app.getfda.dev/relay"
+	return "off"
 }
 
 // DefaultListen is off: TCP/TLS is opt-in via --listen.
@@ -103,9 +102,10 @@ func DefaultAdvertise() string {
 	return ""
 }
 
-// DefaultPlatform is the production Control Panel base URL.
+// DefaultPlatform is empty: pair through a self-hosted Control Panel and pass
+// --platform (or TYD_PLATFORM to the installer). There is no hosted default.
 func DefaultPlatform() string {
-	return "https://app.getfda.dev"
+	return ""
 }
 
 func DefaultServerCert() string {

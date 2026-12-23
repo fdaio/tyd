@@ -14,9 +14,8 @@ In scope:
 
 Out of scope:
 
-- the hosted Control Panel at `app.getfda.dev`. Its web interface is not part
-  of this repository. The `controlpanel` binary here serves the registration
-  API and the install script, not that interface.
+- any self-hosted Control Panel web interface. The `controlpanel` binary here
+  serves the registration API and the install script, not a web interface.
 - programs that run inside a tyd session. They are separate programs with
   their own accessibility.
 

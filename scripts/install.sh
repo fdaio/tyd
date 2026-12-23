@@ -1,13 +1,17 @@
 #!/bin/sh
-# tyd one-click install: GitHub Release binary + pairing bootstrap.
+# tyd one-click install from GitHub: latest Release binary + pairing bootstrap.
 # Human (TTY): choose server or client; server can mint a copy-paste client command.
 # Agent / non-TTY: --agent (default server) or --client --accept TOKEN.
+#
+# The Control Panel is self-hosted. Pass --platform URL (or set TYD_PLATFORM)
+# when installing as a server that pairs or as a client.
 #
 # Everything installs for the invoking user: no sudo, no system-wide service.
 # tyd holds that user's shells, so it never needs more privilege than the user has.
 set -eu
 
-INSTALL_URL="${TYD_INSTALL_URL:-}"
+DEFAULT_INSTALL_URL="https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh"
+INSTALL_URL="${TYD_INSTALL_URL:-$DEFAULT_INSTALL_URL}"
 PLATFORM_URL="${TYD_PLATFORM:-}"
 RELEASE_URL="${TYD_RELEASE_URL:-}"
 CHANNEL="stable"
@@ -23,9 +27,9 @@ usage() {
 Install tyd from the latest GitHub Release.
 
 Usage:
-  curl -fsSL https://app.getfda.dev/install.sh | sh
-  curl -fsSL ... | sh -s -- --agent
-  curl -fsSL ... | sh -s -- --client --accept TOKEN
+  curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh
+  curl -fsSL ... | sh -s -- --agent --platform https://cp.example.com
+  curl -fsSL ... | sh -s -- --client --platform https://cp.example.com --accept TOKEN
 
 Options:
   --channel CHANNEL   stable (default, a promoted release) or edge (newest build)
@@ -36,7 +40,7 @@ Options:
   --agent             Non-interactive server; print client bootstrap and exit
   --accept TOKEN      Invite token (client)
   --as NAME           Peer nickname when accepting
-  --platform URL      Control Panel URL
+  --platform URL      Self-hosted Control Panel URL (needed to register or accept)
   -h, --help          Show this help
 
 Env: TYD_INSTALL_URL, TYD_PLATFORM, TYD_RELEASE_URL, TYD_BINDIR,
@@ -47,6 +51,9 @@ rather than the whole install.
 
 Installs for the current user only (~/.local/bin, systemd --user or launchd).
 Do not run this with sudo.
+
+The Control Panel is not hosted: deploy your own and pass --platform URL
+(or set TYD_PLATFORM). There is no default relay.
 
 Binaries are fetched from GitHub Releases:
   stable  https://github.com/fdaio/tyd/releases/latest/download/tyd-<os>-<arch>.tar.gz
@@ -62,6 +69,11 @@ EOF
 
 log() { printf '%s\n' "$*" >&2; }
 die() { printf 'tyd install: %s\n' "$*" >&2; exit 1; }
+
+require_platform() {
+	[ -n "$PLATFORM_URL" ] ||
+		die "Control Panel URL required: pass --platform URL or set TYD_PLATFORM (there is no hosted default)"
+}
 
 have_tty() {
 	[ -r /dev/tty ] && [ -w /dev/tty ]
@@ -130,22 +142,6 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-if [ -z "$INSTALL_URL" ]; then
-	base="https://app.getfda.dev"
-	if [ -n "$PLATFORM_URL" ]; then
-		base="${PLATFORM_URL%/}"
-	fi
-	INSTALL_URL="${base}/install.sh"
-else
-	base="${INSTALL_URL%/install.sh}"
-	base="${base%/}"
-	if [ -n "$PLATFORM_URL" ]; then
-		base="${PLATFORM_URL%/}"
-	fi
-fi
-if [ -z "$PLATFORM_URL" ]; then
-	PLATFORM_URL="$base"
-fi
 
 if [ "$AGENT" -eq 1 ] && [ -z "$ROLE" ]; then
 	ROLE=server
@@ -173,6 +169,12 @@ if [ "$ROLE" = client ] && [ -z "$ACCEPT_TOKEN" ]; then
 		ACCEPT_TOKEN="$(prompt 'Invite token (from the server):' '')"
 	fi
 	[ -n "$ACCEPT_TOKEN" ] || die "client install needs --accept TOKEN"
+fi
+
+# Client installs and non-interactive agent installs always pair, so they need
+# a Control Panel URL before downloading anything.
+if [ "$NO_DAEMON" -eq 0 ] && { [ "$ROLE" = client ] || [ "$AGENT" -eq 1 ]; }; then
+	require_platform
 fi
 
 detect_os() {
@@ -483,8 +485,21 @@ UNIT
 	log "Started tyd via systemd --user (tyd.service)"
 }
 
+# tyd_plists prints LaunchAgents plists that run this binary, including a
+# service written by an older installer with a different label.
+tyd_plists() {
+	dir="${HOME_DIR}/Library/LaunchAgents"
+	[ -d "$dir" ] || return 0
+	for f in "$dir"/*.plist; do
+		[ -f "$f" ] || continue
+		if grep -qF "<string>${TYD}</string>" "$f" 2>/dev/null; then
+			printf '%s\n' "$f"
+		fi
+	done
+}
+
 start_daemon_launchd() {
-	plist="${HOME_DIR}/Library/LaunchAgents/dev.getfda.tyd.plist"
+	plist="${HOME_DIR}/Library/LaunchAgents/io.github.fdaio.tyd.plist"
 	mkdir -p "$(dirname "$plist")"
 	cat >"$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -492,7 +507,7 @@ start_daemon_launchd() {
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>dev.getfda.tyd</string>
+  <string>io.github.fdaio.tyd</string>
   <key>ProgramArguments</key>
   <array>
     <string>${TYD}</string>
@@ -511,7 +526,7 @@ start_daemon_launchd() {
 PLIST
 	launchctl unload "$plist" >/dev/null 2>&1 || true
 	launchctl load -w "$plist"
-	log "Started tyd via launchd (dev.getfda.tyd)"
+	log "Started tyd via launchd (io.github.fdaio.tyd)"
 }
 
 start_daemon_nohup() {
@@ -573,10 +588,13 @@ daemon_is_running() {
 	if has_systemd_user && systemctl --user is-active --quiet tyd.service 2>/dev/null; then
 		return 0
 	fi
-	if [ -f "${HOME_DIR}/Library/LaunchAgents/dev.getfda.tyd.plist" ]; then
-		if launchctl list 2>/dev/null | grep -q 'dev.getfda.tyd'; then
-			return 0
-		fi
+	if tyd_plists >"${TMP}/plists" 2>/dev/null; then
+		while IFS= read -r f; do
+			label="$(basename "$f" .plist)"
+			if launchctl list 2>/dev/null | grep -q "$label"; then
+				return 0
+			fi
+		done <"${TMP}/plists"
 	fi
 	if [ -f "${TYD_DIR}/tyd.pid" ]; then
 		pid="$(cat "${TYD_DIR}/tyd.pid" 2>/dev/null || true)"
@@ -593,11 +611,15 @@ stop_daemon() {
 		systemctl --user stop tyd.service >/dev/null 2>&1 || true
 		stopped=1
 	fi
-	plist="${HOME_DIR}/Library/LaunchAgents/dev.getfda.tyd.plist"
-	if [ -f "$plist" ]; then
+	# Unload every tyd LaunchAgent, including one from an older label, so an
+	# upgrade cannot leave a KeepAlive service racing the new daemon.
+	tyd_plists >"${TMP}/plists" 2>/dev/null || true
+	while IFS= read -r plist; do
+		[ -f "$plist" ] || continue
 		launchctl unload "$plist" >/dev/null 2>&1 || true
+		rm -f "$plist"
 		stopped=1
-	fi
+	done <"${TMP}/plists"
 	if [ -f "${TYD_DIR}/tyd.pid" ]; then
 		pid="$(cat "${TYD_DIR}/tyd.pid" 2>/dev/null || true)"
 		if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
@@ -633,6 +655,7 @@ is_registered() {
 }
 
 mint_invite() {
+	require_platform
 	errf="$TMP/tyd-invite.err"
 	# Daemon restore runs during `tyd up`; wait so invite sees the CP registration.
 	i=0
@@ -687,6 +710,7 @@ mint_invite() {
 }
 
 install_client() {
+	require_platform
 	log "Accepting invite"
 	set -- "$TYD"
 	if [ -n "$PLATFORM_URL" ]; then

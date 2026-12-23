@@ -256,7 +256,7 @@ func TestInstallExtractsBareTydFromArchive(t *testing.T) {
 
 	home := t.TempDir()
 	bindir := filepath.Join(home, "bin")
-	cmd := exec.Command("sh", installScriptPath(t), "--client", "--accept", "not-a-real-token")
+	cmd := exec.Command("sh", installScriptPath(t), "--client", "--platform", "https://cp.example.com", "--accept", "not-a-real-token")
 	cmd.Env = append(os.Environ(),
 		"HOME="+home,
 		"TYD_BINDIR="+bindir,
@@ -298,7 +298,7 @@ func TestInstallRejectsArchiveWithoutBareTyd(t *testing.T) {
 	}
 
 	home := t.TempDir()
-	cmd := exec.Command("sh", installScriptPath(t), "--client", "--accept", "not-a-real-token")
+	cmd := exec.Command("sh", installScriptPath(t), "--client", "--platform", "https://cp.example.com", "--accept", "not-a-real-token")
 	cmd.Env = append(os.Environ(),
 		"HOME="+home,
 		"TYD_BINDIR="+filepath.Join(home, "bin"),
@@ -405,7 +405,7 @@ func TestInstallResumesAResetDownload(t *testing.T) {
 
 	home := t.TempDir()
 	bindir := filepath.Join(home, "bin")
-	cmd := exec.Command("sh", installScriptPath(t), "--client", "--accept", "not-a-real-token")
+	cmd := exec.Command("sh", installScriptPath(t), "--client", "--platform", "https://cp.example.com", "--accept", "not-a-real-token")
 	cmd.Env = append(os.Environ(),
 		"HOME="+home,
 		"TYD_BINDIR="+bindir,
@@ -476,7 +476,7 @@ func TestInstallRestartsWhenServerIgnoresRange(t *testing.T) {
 
 	home := t.TempDir()
 	bindir := filepath.Join(home, "bin")
-	cmd := exec.Command("sh", installScriptPath(t), "--client", "--accept", "not-a-real-token")
+	cmd := exec.Command("sh", installScriptPath(t), "--client", "--platform", "https://cp.example.com", "--accept", "not-a-real-token")
 	cmd.Env = append(os.Environ(),
 		"HOME="+home,
 		"TYD_BINDIR="+bindir,
@@ -507,7 +507,7 @@ func TestInstallReportsBytesKeptWhenDownloadNeverCompletes(t *testing.T) {
 	defer srv.Close()
 
 	home := t.TempDir()
-	cmd := exec.Command("sh", installScriptPath(t), "--client", "--accept", "not-a-real-token")
+	cmd := exec.Command("sh", installScriptPath(t), "--client", "--platform", "https://cp.example.com", "--accept", "not-a-real-token")
 	cmd.Env = append(os.Environ(),
 		"HOME="+home,
 		"TYD_BINDIR="+filepath.Join(home, "bin"),
@@ -556,8 +556,8 @@ func bootstrapHarness(t *testing.T, agent, tty string) (stdout, stderr string) {
 
 	script := `AGENT=` + agent + `
 TTY_RC=` + tty + `
-INSTALL_URL=https://app.getfda.dev/install.sh
-PLATFORM_URL=https://app.getfda.dev
+INSTALL_URL=https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh
+PLATFORM_URL=https://cp.example.com
 log() { printf '%s\n' "$*" >&2; }
 have_tty() { [ "$TTY_RC" -eq 0 ]; }
 ` + fn.String() + `
@@ -573,7 +573,7 @@ print_client_bootstrap deadbeefcafe
 	return out.String(), errb.String()
 }
 
-const wantCmd = "curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --client --platform https://app.getfda.dev --accept deadbeefcafe"
+const wantCmd = "curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --client --platform https://cp.example.com --accept deadbeefcafe"
 
 func TestInstallScriptPrintsBootstrapOnce(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -661,7 +661,7 @@ func TestInstallDownloadProgressOnlyOnTerminal(t *testing.T) {
 			}
 
 			home := t.TempDir()
-			cmd := exec.Command("sh", installScriptPath(t), "--client", "--accept", "not-a-real-token")
+			cmd := exec.Command("sh", installScriptPath(t), "--client", "--platform", "https://cp.example.com", "--accept", "not-a-real-token")
 			cmd.Env = append(os.Environ(),
 				"HOME="+home,
 				"TYD_BINDIR="+filepath.Join(home, "bin"),
@@ -697,5 +697,46 @@ func TestInstallDownloadProgressOnlyOnTerminal(t *testing.T) {
 				t.Fatalf("progress bar on terminal = %v, want %v; curl args:\n%s", got, terminal, log)
 			}
 		})
+	}
+}
+
+func TestInstallScriptDefaultsToGitHubAndRequiresPlatform(t *testing.T) {
+	b, err := os.ReadFile(installScriptPath(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(b)
+	for _, want := range []string{
+		"https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh",
+		"io.github.fdaio.tyd.plist",
+		"tyd_plists",
+		"Control Panel URL required",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("install.sh should contain %q", want)
+		}
+	}
+}
+
+func TestClientInstallRequiresPlatform(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix only")
+	}
+	home := t.TempDir()
+	cmd := exec.Command("sh", installScriptPath(t), "--client", "--accept", "not-a-real-token")
+	cmd.Env = append(os.Environ(),
+		"HOME="+home,
+		"TYD_BINDIR="+filepath.Join(home, "bin"),
+		"TYD_PLATFORM=",
+	)
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected failure without platform, got:\n%s", out)
+	}
+	if !strings.Contains(string(out), "Control Panel URL required") {
+		t.Fatalf("missing platform error:\n%s", out)
+	}
+	if strings.Contains(string(out), "Installing tyd") {
+		t.Fatalf("client install downloaded before platform check:\n%s", out)
 	}
 }

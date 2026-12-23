@@ -59,7 +59,7 @@ Full requirements: [requirements/control-plane-pairing.md](requirements/control-
 - In-repo Control Panel service (local/tests): register → allocate id; invite (10m TTL); accept → exchange peer public keys
 - CP stores pairing metadata only (ids + public keys); **no** session/TTY data
 - `tyd up` primary daemon start; auto-identity; default TCP listen **off**; unix socket kept
-- `tyd register` / `tyd accept` with `--platform` (default `https://app.getfda.dev`)
+- `tyd register` / `tyd accept` with `--platform` pointing at a self-hosted Control Panel
 - Paired peer keys persisted locally (`peers.json`)
 
 ### Step 2 — Data-plane self-network after pairing
@@ -69,7 +69,7 @@ Full requirements: [requirements/control-plane-pairing.md](requirements/control-
 - Data frames never through CP — the client dials the peer directly
 - `tyd up --data-listen auto` starts the data plane when registered; publishes/refreshes the endpoint
 - **Phase 1:** QUIC listen on all interfaces + multi-candidate dial (see [dataplane-networking.md](requirements/dataplane-networking.md)); default data plane is QUIC (`transport=quic`)
-- **Phase 3 MVP:** WebSocket relay on CP `/relay` (default `https://app.getfda.dev/relay`) plus optional compose `relay`; direct first, relay as fallback
+- **Phase 3 MVP:** WebSocket relay on CP `/relay` (self-hosted; relay off by default) plus optional compose `relay`; direct first, relay as fallback
 - Session targeting: `--peer <id|nickname>` for dialing commands; recent peer / single-outbound defaults; `~/.tyd/recent.json`
 - Client catalog `~/.tyd/sessions.json`: `session list` is local-only; create stores the dial address for later attach
 

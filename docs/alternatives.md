@@ -77,8 +77,9 @@ This is the part the comparison tables usually skip. For what tyd does and does
 not protect against on the machine itself — in particular code running inside a
 session — see [security.md](security.md).
 
-Pairing requires a Control Panel. The default is fdaio's hosted one at
-`app.getfda.dev`, so by default a third party sees:
+Pairing requires a Control Panel, and there is no hosted default: you deploy
+your own and pass `--platform` to both ends. If you point it at a third-party
+Control Panel, that operator sees:
 
 - your daemon id, Ed25519 public key, registration time, and approval mode,
 - for each peer: its id, public key, nickname, pairing time, and direction,
@@ -119,10 +120,10 @@ because that only ever removes access. A peer paired before pairing records
 existed is kept working but is marked `legacy` in `tyd peer show`: its trust
 still rests on the Control Panel, and only a fresh pairing fixes that.
 
-To remove the hosted service from the path, run your own Control Panel and pass
-`--platform` to both ends. The relay is separate, and `--relay` takes a
-comma-separated list so you can run more than one. See [connect.md](connect.md)
-and the compose recipe in [operations.md](operations.md). If you are willing to
+Run your own Control Panel and pass `--platform` to both ends. The relay is
+separate and off by default; `--relay` takes a comma-separated list so you can
+run more than one. See [connect.md](connect.md) and the compose recipe in
+[operations.md](operations.md). If you are willing to
 run a VPN with ACLs instead, WireGuard or Tailscale may be the better first layer
 and tyd the session layer on top.
 

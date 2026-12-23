@@ -206,7 +206,7 @@ setTimeout(function(){var b=document.getElementById('termBody'); if(b && getComp
       <a class="btn btn-ghost" href="#demo">Watch the demo ↓</a>
     </div>
     <div class="install-bar">
-      <code id="installCmd">curl -fsSL https://app.getfda.dev/install.sh | sh</code>
+      <code id="installCmd">curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --platform https://cp.example.com</code>
       <button class="btn btn-green btn-sm" id="copyInstall" type="button">Copy</button>
     </div>
     <div class="meta-row"><span>Per-user, no sudo</span><span>~4 MB download</span><span>Linux · macOS · FreeBSD</span><span>amd64 &amp; arm64</span></div>
@@ -330,7 +330,7 @@ tyd session list / watch / close</pre>
     <h2>One line. No sudo. Then read the docs.</h2>
     <p class="sub">Per-user install to <code class="mono" style="font-size:14px">~/.local/bin/tyd</code>, state in <code class="mono" style="font-size:14px">~/.tyd</code>. The installer verifies the archive against the release <code class="mono" style="font-size:14px">checksums.txt</code> and refuses a mismatch. Windows is not supported.</p>
     <div class="install-bar" style="margin-top:20px;max-width:100%">
-      <code>curl -fsSL https://app.getfda.dev/install.sh | sh</code>
+      <code>curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --platform https://cp.example.com</code>
       <button class="btn btn-green btn-sm" data-copy-install type="button">Copy</button>
     </div>
     <div class="meta-row"><span>--agent for non-interactive</span><span>--client --accept TOKEN for peers</span><span>Prefer to read it first? Fetch scripts/install.sh from the repo</span></div>
@@ -363,7 +363,7 @@ tyd session list / watch / close</pre>
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){showToast(msg||'Copied to clipboard')}).catch(function(){fallback()})}else{fallback()}
     function fallback(){var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');showToast(msg||'Copied to clipboard')}catch(e){showToast('Copy failed — select the text manually')}document.body.removeChild(ta)}
   }
-  var installText='curl -fsSL https://app.getfda.dev/install.sh | sh';
+  var installText='curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --platform https://cp.example.com';
   document.getElementById('copyInstall').addEventListener('click',function(){copyText(installText,'Install command copied')});
   document.querySelectorAll('[data-copy-install]').forEach(function(b){b.addEventListener('click',function(){copyText(installText,'Install command copied')})});
   var snippets={
