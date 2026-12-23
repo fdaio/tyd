@@ -14,14 +14,20 @@ permissions:
 
 jobs:
   test-linux:
-    name: test (linux)
+    name: test (linux, go ${{ matrix.go }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # Keep the module floor (go.mod) and the next toolchain green together.
+      # Switch 1.28.0-rc.1 to 1.28.x once Go 1.28 is released.
+      matrix:
+        go: ["1.27.5", "1.28.0-rc.1"]
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: ${{ matrix.go }}
           cache: true
 
       - name: Download modules

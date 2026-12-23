@@ -1,6 +1,8 @@
 package session
 
 import (
+	"bufio"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,4 +84,23 @@ func TestCreateRejectsUnlistedShell(t *testing.T) {
 		t.Fatal("create should refuse a shell this host does not list")
 	}
 	m.CloseAll()
+}
+
+// A scan failure is a read error, not a missing shell: the caller must not
+// report an unlisted shell when the file could not be parsed.
+func TestValidateShellScanErrorIsReturned(t *testing.T) {
+	old := shellsFile
+	shellsFile = filepath.Join(t.TempDir(), "shells")
+	t.Cleanup(func() { shellsFile = old })
+	long := strings.Repeat("x", 70*1024)
+	if err := os.WriteFile(shellsFile, []byte(long+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := validateShell("/bin/bash")
+	if !errors.Is(err, bufio.ErrTooLong) {
+		t.Fatalf("scan error = %v, want bufio.ErrTooLong", err)
+	}
+	if !strings.Contains(err.Error(), shellsFile) {
+		t.Fatalf("error should name %s: %v", shellsFile, err)
+	}
 }

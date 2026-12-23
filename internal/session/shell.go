@@ -44,6 +44,9 @@ func validateShell(shell string) error {
 			return nil
 		}
 	}
+	if err := sc.Err(); err != nil {
+		return fmt.Errorf("read %s: %w", shellsFile, err)
+	}
 	return fmt.Errorf("shell %q is not listed in %s on this host; "+
 		"add it there, or pick one of the shells it lists", want, shellsFile)
 }
