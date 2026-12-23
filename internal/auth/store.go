@@ -21,7 +21,7 @@ type Principal struct {
 type Store struct {
 	mu         sync.Mutex
 	principals map[string]*Principal // keyed by public key encoding
-	peerKeys   map[string]struct{}   // inbound peer pubs injected via EnsurePeer
+	peerKeys   map[string]struct{}   // peer pubs set by SetPeer or created by EnsurePeer
 }
 
 func NewStore() *Store {
@@ -48,12 +48,15 @@ func (s *Store) Add(name string, pub ed25519.PublicKey, global []Cap) *Principal
 }
 
 // EnsurePeer upserts a peer principal by public key (preserves session grants).
+// Only a principal it creates becomes droppable by DropUnlistedPeers. One that
+// already exists keeps its standing: session restore calls this for every
+// session owner, and the owner is often the local principal from trusted.json,
+// which is not a paired peer and must survive the next trust sync.
 func (s *Store) EnsurePeer(name string, pub ed25519.PublicKey, caps []Cap) *Principal {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := EncodePublic(pub)
 	if p, ok := s.principals[key]; ok {
-		s.peerKeys[key] = struct{}{}
 		if name != "" {
 			p.Name = name
 		}
@@ -108,7 +111,8 @@ func (s *Store) SetPeer(name string, pub ed25519.PublicKey, caps []Cap) *Princip
 	return &out
 }
 
-// DropUnlistedPeers removes EnsurePeer principals whose keys are not in keep.
+// DropUnlistedPeers removes principals that SetPeer set or EnsurePeer created
+// and whose keys are not in keep.
 func (s *Store) DropUnlistedPeers(keep []ed25519.PublicKey) {
 	keepSet := make(map[string]struct{}, len(keep))
 	for _, pub := range keep {
