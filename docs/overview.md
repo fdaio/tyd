@@ -29,7 +29,7 @@ sessions behind a local decision is in scope instead — see
             │  Frame protocol (length-prefixed JSON)
             │  Ed25519 challenge-response
             ▼
-         ┌─────┐         WebSocket rendezvous (default CP /relay;
+         ┌─────┐         WebSocket rendezvous (self-hosted CP /relay;
          │ tyd │  up  ───▶  optional standalone tyd-relay; splices TLS)
          └──┬──┘
             │  re-adopts surviving agents on start
@@ -64,8 +64,8 @@ Layers from bottom to top:
 ## Data plane
 
 After pairing, peers form a 1:1 data plane. Clients try the QUIC candidates the
-server published, then fall back to the `tyd-relay` rendezvous (default
-`https://app.getfda.dev/relay`) when every direct dial fails. Session bytes never
+server published, then fall back to a `tyd-relay` rendezvous if one is
+configured with `--relay` (off by default) when every direct dial fails. Session bytes never
 pass through the Control Panel. Phase status — QUIC direct done, relay MVP done,
 WireGuard dropped: [requirements/dataplane-networking.md](requirements/dataplane-networking.md).
 
@@ -99,7 +99,7 @@ WireGuard dropped: [requirements/dataplane-networking.md](requirements/dataplane
 
 - SSH as a dependency or protocol
 - Embedding Tailcat / NetBird / STUN **inside** the tyd binary (the relay is a
-  WebSocket rendezvous: default CP `/relay`, optional separate `tyd-relay`)
+  WebSocket rendezvous: self-hosted CP `/relay`, optional separate `tyd-relay`; off by default)
 - Unix user switching (UID/GID) for shells
 - Durable audit log of terminal contents
 - Server-side session database (the session catalog is client-local and advisory)

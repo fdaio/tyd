@@ -2,7 +2,7 @@
 # TLS is expected at the edge (e.g. Cloudflare).
 #
 # Config (optional .env next to this file — Compose loads it automatically):
-#   TYD_CP_BASE_URL=https://app.getfda.dev
+#   TYD_CP_BASE_URL=http://127.0.0.1:8080
 #   TYD_CP_PORT=8080
 #   TYD_RELAY_PORT=9090
 #
@@ -39,7 +39,7 @@ services:
     ports:
       - "${TYD_CP_PORT:-8080}:8080"
     environment:
-      TYD_CP_BASE_URL: ${TYD_CP_BASE_URL:-https://app.getfda.dev}
+      TYD_CP_BASE_URL: ${TYD_CP_BASE_URL:-http://127.0.0.1:8080}
       TYD_CP_RELEASE_DIR: /releases
       GOMAXPROCS: "1"
     volumes:

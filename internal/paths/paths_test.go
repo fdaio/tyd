@@ -44,8 +44,11 @@ func TestDefaultSocketUsesHome(t *testing.T) {
 	if DefaultListen() != "off" {
 		t.Fatalf("listen %q", DefaultListen())
 	}
-	if DefaultPlatform() != "https://app.getfda.dev" {
-		t.Fatalf("platform %q", DefaultPlatform())
+	if DefaultPlatform() != "" {
+		t.Fatalf("platform %q, want no default", DefaultPlatform())
+	}
+	if DefaultRelay() != "off" {
+		t.Fatalf("relay %q, want off", DefaultRelay())
 	}
 	if DefaultAdvertise() != "" {
 		t.Fatalf("advertise default %q, want empty", DefaultAdvertise())

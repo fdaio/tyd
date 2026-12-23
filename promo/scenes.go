@@ -10,7 +10,7 @@ import (
 
 // Canonical strings shown on screen; tests check they match the CLI and docs.
 const (
-	installCommand = "curl -fsSL https://app.getfda.dev/install.sh | sh"
+	installCommand = "curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh"
 	repoURL        = "github.com/fdaio/tyd"
 	siteURL        = "fdaio.github.io/tyd/"
 	trustInvite    = "tyd invite"

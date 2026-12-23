@@ -308,7 +308,7 @@ bytes; they are not durable, and after restart a cursor in that range is
 | `unix` | `--socket` (default `~/.tyd/tyd.sock`) | always (unless misconfigured) |
 | `tls` | `--addr host:port` + `--tls-cert` pin | `--listen` (default off) |
 | `quic` | peer endpoint from CP (`transport=quic` + cert fingerprint) | `--data-listen auto` on registered `tyd up` |
-| `relay` | `--relay URL` (WebSocket; default CP `/relay`) after direct fails | server offers on the same `--relay` during `tyd up` |
+| `relay` | `--relay URL` (WebSocket; self-hosted, off by default) after direct fails | server offers on the same `--relay` during `tyd up` |
 
 TLS details:
 
@@ -317,7 +317,8 @@ TLS details:
 - Client verifies by **certificate fingerprint pin**, not the system CA pool
 
 QUIC data-plane and relay fallback: [dataplane-networking.md](requirements/dataplane-networking.md).
-The relay is a **blind WebSocket splice** (default `https://app.getfda.dev/relay` on the CP).
+The relay is a **blind WebSocket splice** (off by default; `--relay` points at a
+self-hosted CP `/relay` or standalone relay).
 The hub does not interpret what it carries, but "blind" is not "private": see
 [Relay path security](#relay-path-security) below for what a relay can and
 cannot observe.

@@ -845,11 +845,10 @@ type inviteResult struct {
 }
 
 // formatAcceptCommand returns a shell line the peer can paste as-is.
-// --platform is included only when it differs from the built-in default.
+// The platform is always named: there is no hosted default to omit it for.
 func formatAcceptCommand(platform, token string) string {
 	platform = strings.TrimRight(strings.TrimSpace(platform), "/")
-	def := strings.TrimRight(paths.DefaultPlatform(), "/")
-	if platform == "" || strings.EqualFold(platform, def) {
+	if platform == "" {
 		return "tyd accept " + token
 	}
 	return fmt.Sprintf("tyd --platform %s accept %s", platform, token)

@@ -3,8 +3,6 @@ package main
 import (
 	"slices"
 	"testing"
-
-	"tyd/internal/paths"
 )
 
 func TestRelayURLs(t *testing.T) {
@@ -13,12 +11,12 @@ func TestRelayURLs(t *testing.T) {
 		raw  string
 		want []string
 	}{
-		{name: "empty uses default", raw: "", want: []string{paths.DefaultRelay()}},
-		{name: "single", raw: "https://relay-1.getfda.dev", want: []string{"https://relay-1.getfda.dev"}},
+		{name: "empty is off", raw: "", want: nil},
+		{name: "single", raw: "https://relay-1.example.com", want: []string{"https://relay-1.example.com"}},
 		{
 			name: "list keeps order",
-			raw:  "https://relay-1.getfda.dev,https://relay-2.getfda.dev",
-			want: []string{"https://relay-1.getfda.dev", "https://relay-2.getfda.dev"},
+			raw:  "https://relay-1.example.com,https://relay-2.example.com",
+			want: []string{"https://relay-1.example.com", "https://relay-2.example.com"},
 		},
 		{
 			name: "list tolerates spaces and empties",
@@ -47,7 +45,7 @@ func TestRelayURLDisplay(t *testing.T) {
 	if got := relayURL(options{relay: "off"}); got != "off" {
 		t.Fatalf("off display = %q", got)
 	}
-	if got := relayURL(options{relay: ""}); got != paths.DefaultRelay() {
-		t.Fatalf("default display = %q", got)
+	if got := relayURL(options{relay: ""}); got != "off" {
+		t.Fatalf("default display = %q, want off", got)
 	}
 }

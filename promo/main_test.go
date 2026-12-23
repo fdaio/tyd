@@ -128,7 +128,7 @@ func TestSoundtrackMatchesFilm(t *testing.T) {
 }
 
 func TestOnScreenStrings(t *testing.T) {
-	if installCommand != "curl -fsSL https://app.getfda.dev/install.sh | sh" {
+	if installCommand != "curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh" {
 		t.Errorf("install command is %q", installCommand)
 	}
 	if repoURL != "github.com/fdaio/tyd" || siteURL != "fdaio.github.io/tyd/" {

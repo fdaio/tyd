@@ -4,6 +4,7 @@ package cpclient
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,7 +15,9 @@ import (
 	"tyd/internal/controlpanel"
 )
 
-const DefaultPlatform = "https://app.getfda.dev"
+// ErrNoPlatform is returned when a request has no Control Panel URL. There is
+// no hosted default: callers pass --platform or use a saved registration.
+var ErrNoPlatform = errors.New("no Control Panel URL configured: pass --platform <url>")
 
 type Client struct {
 	BaseURL    string
@@ -50,9 +53,6 @@ func readResponse(res *http.Response) ([]byte, error) {
 
 func New(baseURL string) *Client {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	if baseURL == "" {
-		baseURL = DefaultPlatform
-	}
 	return &Client{
 		BaseURL: baseURL,
 		HTTPClient: &http.Client{
@@ -149,6 +149,9 @@ func (c *Client) SubmitAcceptProof(p AcceptProof) error {
 }
 
 func (c *Client) ListPeers(daemonID, publicKey string) ([]controlpanel.Peer, error) {
+	if c.BaseURL == "" {
+		return nil, ErrNoPlatform
+	}
 	u := c.BaseURL + "/v1/daemons/" + url.PathEscape(daemonID) + "/peers?public_key=" + url.QueryEscape(publicKey)
 	req, err := http.NewRequest(http.MethodGet, u, nil)
 	if err != nil {
@@ -219,6 +222,9 @@ func (c *Client) GetEndpoint(daemonID string) (addr, certFP string, err error) {
 }
 
 func (c *Client) GetEndpointFull(daemonID string) (*controlpanel.EndpointResponse, error) {
+	if c.BaseURL == "" {
+		return nil, ErrNoPlatform
+	}
 	u := c.BaseURL + "/v1/daemons/" + url.PathEscape(daemonID) + "/endpoint"
 	req, err := http.NewRequest(http.MethodGet, u, nil)
 	if err != nil {
@@ -252,6 +258,9 @@ func (c *Client) RevokeInvite(token, daemonID, publicKey string) error {
 }
 
 func (c *Client) RevokePeer(daemonID, publicKey, peerID string) error {
+	if c.BaseURL == "" {
+		return ErrNoPlatform
+	}
 	u := c.BaseURL + "/v1/daemons/" + url.PathEscape(daemonID) + "/peers/" + url.PathEscape(peerID) +
 		"?public_key=" + url.QueryEscape(publicKey)
 	req, err := http.NewRequest(http.MethodDelete, u, nil)
@@ -274,6 +283,9 @@ func (c *Client) RevokePeer(daemonID, publicKey, peerID string) error {
 }
 
 func (c *Client) put(path string, in, out any) error {
+	if c.BaseURL == "" {
+		return ErrNoPlatform
+	}
 	b, err := json.Marshal(in)
 	if err != nil {
 		return err
@@ -302,6 +314,9 @@ func (c *Client) put(path string, in, out any) error {
 }
 
 func (c *Client) post(path string, in, out any) error {
+	if c.BaseURL == "" {
+		return ErrNoPlatform
+	}
 	b, err := json.Marshal(in)
 	if err != nil {
 		return err

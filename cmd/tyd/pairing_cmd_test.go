@@ -13,7 +13,6 @@ import (
 	"tyd/internal/auth"
 	"tyd/internal/controlpanel"
 	"tyd/internal/cpclient"
-	"tyd/internal/paths"
 	"tyd/internal/peers"
 	"tyd/internal/peerstate"
 )
@@ -91,16 +90,16 @@ func TestUnsafePeerNicknameIsDropped(t *testing.T) {
 
 func TestFormatAcceptCommand(t *testing.T) {
 	tok := "abc123"
-	if got := formatAcceptCommand(paths.DefaultPlatform(), tok); got != "tyd accept "+tok {
-		t.Fatalf("default platform: %q", got)
+	if got := formatAcceptCommand("", tok); got != "tyd accept "+tok {
+		t.Fatalf("empty platform: %q", got)
 	}
-	if got := formatAcceptCommand("https://app.getfda.dev/", tok); got != "tyd accept "+tok {
-		t.Fatalf("default with slash: %q", got)
+	platform := "http://127.0.0.1:8080"
+	want := "tyd --platform " + platform + " accept " + tok
+	if got := formatAcceptCommand(platform, tok); got != want {
+		t.Fatalf("platform: %q want %q", got, want)
 	}
-	custom := "http://127.0.0.1:8080"
-	want := "tyd --platform " + custom + " accept " + tok
-	if got := formatAcceptCommand(custom, tok); got != want {
-		t.Fatalf("custom: %q want %q", got, want)
+	if got := formatAcceptCommand("https://cp.example.com/", tok); got != "tyd --platform https://cp.example.com accept "+tok {
+		t.Fatalf("trailing slash: %q", got)
 	}
 }
 
@@ -134,10 +133,10 @@ func TestPrintInviteResult(t *testing.T) {
 	var errBuf, outBuf bytes.Buffer
 	printInviteResult(&errBuf, &outBuf, inviteResult{
 		Kind:     "registered",
-		URL:      "https://app.getfda.dev/abc",
+		URL:      "https://cp.example.com/abc",
 		Approval: "full",
-		Platform: paths.DefaultPlatform(),
-		Relay:    paths.DefaultRelay(),
+		Platform: "https://cp.example.com",
+		Relay:    "off",
 		Token:    "tok1",
 		TTL:      controlpanel.InviteTTL,
 	})
@@ -145,14 +144,14 @@ func TestPrintInviteResult(t *testing.T) {
 	for _, want := range []string{
 		"Registered with Control Panel.",
 		"url",
-		"https://app.getfda.dev/abc",
+		"https://cp.example.com/abc",
 		"approval",
 		"full",
 		"invite ttl",
 		"relay",
-		paths.DefaultRelay(),
+		"off",
 		"Copy and run on the peer:",
-		"tyd accept tok1",
+		"tyd --platform https://cp.example.com accept tok1",
 	} {
 		if !strings.Contains(errOut, want) {
 			t.Fatalf("missing %q in stderr:\n%s", want, errOut)
@@ -167,11 +166,25 @@ func TestPrintInviteResult(t *testing.T) {
 		t.Fatalf("invite ttl should sit with metadata above copy hint:\n%s", errOut)
 	}
 
-	if strings.Count(errOut, "tyd accept tok1") != 1 {
+	const wantCmd = "tyd --platform https://cp.example.com accept tok1"
+	if strings.Count(errOut, wantCmd) != 1 {
 		t.Fatalf("accept command should appear once on stderr:\n%s", errOut)
 	}
-	if got := strings.TrimSpace(outBuf.String()); got != "tyd accept tok1" {
+	if got := strings.TrimSpace(outBuf.String()); got != wantCmd {
 		t.Fatalf("stdout %q", got)
+	}
+}
+
+func TestRegisterWithoutPlatformFails(t *testing.T) {
+	dir := t.TempDir()
+	opts := options{
+		identity: filepath.Join(dir, "id_ed25519"),
+		trust:    filepath.Join(dir, "trusted.json"),
+		peers:    filepath.Join(dir, "peers.json"),
+	}
+	err := runRegister(opts)
+	if err == nil || !strings.Contains(err.Error(), "--platform") {
+		t.Fatalf("register without platform: %v", err)
 	}
 }
 

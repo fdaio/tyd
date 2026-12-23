@@ -17,8 +17,8 @@ import (
 )
 
 func TestWebSocketURL(t *testing.T) {
-	ws, err := relay.WebSocketURL("https://app.getfda.dev/relay")
-	if err != nil || ws != "wss://app.getfda.dev/relay" {
+	ws, err := relay.WebSocketURL("https://relay.example.com/relay")
+	if err != nil || ws != "wss://relay.example.com/relay" {
 		t.Fatalf("path: %q %v", ws, err)
 	}
 	ws, err = relay.WebSocketURL("http://127.0.0.1:9090")

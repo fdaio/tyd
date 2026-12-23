@@ -19,12 +19,12 @@ Implementation is phased; see [docs/roadmap.md](../roadmap.md).
 
 | Context | URL |
 |---------|-----|
-| Default production | `https://app.getfda.dev` |
+| Default | none; a self-hosted CP is required |
+| Example | `https://cp.example.com` |
 | Local / tests | HTTP base URL of an in-repo CP (`go run ./cmd/controlpanel`) |
-| Override | CLI / daemon flag `--platform <url>` |
+| Configuration | CLI / daemon flag `--platform <url>` or `TYD_PLATFORM` in the installer |
 
-Self-hosted CP is supported via `--platform`. A registered daemon is addressed as
-`app.getfda.dev/<id>` (or `<platform-host>/<id>` when self-hosted).
+A registered daemon is addressed as `<platform-host>/<id>`.
 
 ## Register / Accept
 
@@ -106,9 +106,9 @@ holds standing access.
 - Local **unix socket** remains for local CLI ↔ daemon (`~/.tyd/tyd.sock`).
 - Default: **do not** open TCP listen (`127.0.0.1:61211` is **off** by default).
 - Primary daemon command: **`tyd up`** (`serve` may remain as alias / deprecated hint).
-- Default platform: `app.getfda.dev` unless `--platform`.
+- No default platform: `--platform` (or a saved registration) names the self-hosted CP.
 - Daemon maintains contact with CP for pairing / presence / signaling and is
-  registered as `app.getfda.dev/<id>` (full CP heartbeat is later; Step 1 is
+  registered as `<platform-host>/<id>` (full CP heartbeat is later; Step 1 is
   register / accept / local peer persistence).
 
 ## Client UX
@@ -178,7 +178,7 @@ These guide Step 2+; not implemented in Step 1.
 ## Explicitly out of Step 1–5
 
 - Remote mesh beyond loopback advertise / data-listen (relay MVP is separate; see dataplane-networking.md)
-- Production deployment of `app.getfda.dev` (local CP is enough for tests)
+- Production deployment of a self-hosted CP (local CP is enough for tests)
 - NAT traversal / STUN (relay fallback covers dual-NAT without hole punching)
 ## Step 3 deliverables
 

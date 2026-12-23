@@ -11,7 +11,7 @@ One binary (`tyd`) does everything. `tyd up` is the daemon; every other subcomma
 ## Install — one line
 
 ```bash
-curl -fsSL https://app.getfda.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --platform https://cp.example.com
 ```
 
 Per-user only, no sudo. The binary goes to `~/.local/bin` (override with `TYD_BINDIR`). The daemon runs under `systemd --user` on Linux, a LaunchAgent on macOS 13 or later, otherwise `nohup`/`setsid`. Binaries are fetched from the latest GitHub Release (`tyd-<os>-<arch>.tar.gz`, one archive per platform, about 3.7MB).
@@ -20,16 +20,16 @@ Non-interactive forms — use these from an agent:
 
 ```bash
 # Target machine (holds the shells): install, start the daemon, mint an invite, print one client bootstrap line
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --agent
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --agent --platform https://cp.example.com
 
 # Peer machine (connects to the target): install and pair in one step
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --client --accept TOKEN
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --client --platform https://cp.example.com --accept TOKEN
 
 # With a nickname for the peer (shown in peer list / audit log)
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --client --accept TOKEN --as laptop
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --client --platform https://cp.example.com --accept TOKEN --as laptop
 
 # Custom Control Panel
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --agent --platform https://cp.example.com
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --agent --platform https://cp.example.com
 ```
 
 Human TTY: the script asks server vs client interactively; a server install asks whether to mint an invite now, and the client command is printed once, on stderr. Agent / no TTY: defaults to server and prints the client bootstrap line on stdout, which is the only thing written there.
@@ -62,7 +62,7 @@ tyd CLI ── unix / tls / quic / relay ── tyd up ── live-agent (one pr
 Key facts for an agent:
 
 - Pairing metadata (ids + peer public keys) lives on the Control Panel; TTY bytes never go through it.
-- A registered `tyd up` publishes QUIC candidates to the Control Panel (ephemeral, refreshed ~30s, expiring ~90s). Clients try QUIC first, then fall back to the relay (`https://app.getfda.dev/relay` by default). No flag needed unless you want `--relay off` or a custom relay URL. A Control Panel that restarts and loses its registrations is noticed and repaired by the daemon itself on the next round, so deploying one does not mean bouncing `tyd up` on every host.
+- A registered `tyd up` publishes QUIC candidates to the Control Panel (ephemeral, refreshed ~30s, expiring ~90s). Clients try QUIC first, then fall back to a relay if one is configured with `--relay URL`; the relay is off by default and there is no hosted one. A Control Panel that restarts and loses its registrations is noticed and repaired by the daemon itself on the next round, so deploying one does not mean bouncing `tyd up` on every host.
 - `~/.tyd` is the entire state root (see `cli.md` / `operations.md` for the full file list). `sessions.json` is a **client-local** catalog; `tyd session list` never dials. `peers.json` is a cache of what the daemon holds in memory.
 
 ## Pairing
@@ -80,7 +80,7 @@ tyd invite --no-wait        # mint a token (10 minute TTL), print: tyd accept <T
 Hand the peer one line:
 
 ```bash
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --client --accept TOKEN
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --client --platform https://cp.example.com --accept TOKEN
 # or, if tyd is already installed there:
 tyd accept TOKEN --as laptop
 # already paired: prints that peer, exit 0 (not an error)
@@ -125,10 +125,10 @@ Lifecycle notes an agent must know:
 ### Agent on a fresh target — bring it online and get a client one-liner
 
 ```bash
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --agent
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --agent --platform https://cp.example.com
 # stdout is the client bootstrap line; stderr has progress. Capture stdout
 # (in a TTY, stdout stays empty unless --agent is passed):
-BOOTSTRAP=$(curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --agent 2>/dev/null)
+BOOTSTRAP=$(curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --agent --platform https://cp.example.com 2>/dev/null)
 echo "$BOOTSTRAP"
 # then paste that curl ... --client --accept TOKEN line on the peer
 ```
@@ -136,7 +136,7 @@ echo "$BOOTSTRAP"
 ### Agent as client — pair and open a shell
 
 ```bash
-curl -fsSL https://app.getfda.dev/install.sh | sh -s -- --client --accept "$TOKEN" --as ci
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/install.sh | sh -s -- --client --platform https://cp.example.com --accept "$TOKEN" --as ci
 tyd peer list
 SID=$(tyd --peer ci session create --detach)
 echo "$SID"
