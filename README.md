@@ -94,15 +94,27 @@ install path verifies, and GitHub publishes the same digest on the
 
 tyd does not host either service. Pairing needs your own Control Panel; pass
 `--platform https://cp.example.com` to both ends. A dedicated relay is optional
-and off by default. Deploy both from this repository with Docker Compose:
+and off by default. Deploy both with one command (needs Docker with Compose v2):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/deploy.sh \
+  | sh -s -- --cp-url https://cp.example.com --relay-url https://relay.example.com
+```
+
+The script downloads the source, writes its `.env`, builds and starts both
+containers, checks their `/healthz`, and prints the matching `tyd` flags. Re-run
+it to upgrade; stored URLs and ports are kept unless overridden. On a local host
+the defaults are `http://127.0.0.1:8080` and `http://127.0.0.1:9090`.
+
+To run the compose steps by hand instead:
 
 ```bash
 cp .env.example .env    # set TYD_CP_BASE_URL to your public Control Panel URL
-docker compose up -d --build
+docker compose --profile standalone-relay up -d --build
 ```
 
-See [docs/operations.md](docs/operations.md#docker-compose-control-panel) for the
-compose recipe and relay options.
+See [docs/operations.md](docs/operations.md#one-shot-deployment) for flags,
+re-deploy, and stop commands, and the manual compose options.
 
 > Saved `install.sh` from before 2026-09-28? Fetch it again: release archives are
 > now named per architecture, so an old copy asks for a name that no longer

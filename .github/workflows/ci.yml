@@ -112,6 +112,17 @@ jobs:
       - name: Acceptance (container session)
         run: make acceptance-sandbox
 
+      - name: Self-host one-shot deploy
+        run: |
+          set -eu
+          sh scripts/deploy.sh \
+            --source . \
+            --dir "$RUNNER_TEMP/tyd-selfhost" \
+            --cp-url http://127.0.0.1:18080 --cp-port 18080 \
+            --relay-url http://127.0.0.1:19090 --relay-port 19090
+          test "$(curl -fsS http://127.0.0.1:18080/healthz)" = ok
+          test "$(curl -fsS http://127.0.0.1:19090/healthz)" = ok
+
   dist:
     needs: [test-linux]
     runs-on: ubuntu-latest
