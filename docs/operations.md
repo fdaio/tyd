@@ -309,12 +309,46 @@ make relay-image   # or: docker build -f Dockerfile.relay.prebuilt -t tyd-relay:
 
 That is also the fast path on a 1C/1G VPS where an in-Docker compile is slow.
 
+## One-shot deployment
+
+Deploy the Control Panel and dedicated relay on a Docker host with one command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fdaio/tyd/main/scripts/deploy.sh \
+  | sh -s -- --cp-url https://cp.example.com --relay-url https://relay.example.com
+```
+
+It downloads a source archive from GitHub (or stages a checkout with `--source`),
+writes `.env` in the deployment directory (mode `0600`), runs
+`docker compose --profile standalone-relay up -d --build`, waits for both
+`/healthz` endpoints, then prints the `--platform` and `--relay` values for
+daemons and clients. Re-running upgrades the stack and keeps the stored URLs and
+ports unless flags or environment override them.
+
+| Flag / environment | Default | Purpose |
+|---------------------|---------|---------|
+| `--cp-url`, `TYD_CP_BASE_URL` | `http://127.0.0.1:8080` | Public Control Panel URL |
+| `--relay-url`, `TYD_RELAY_URL` | `http://127.0.0.1:9090` | Public relay URL |
+| `--cp-port`, `TYD_CP_PORT` | `8080` | Host port for the Control Panel |
+| `--relay-port`, `TYD_RELAY_PORT` | `9090` | Host port for the relay |
+| `--dir`, `TYD_DEPLOY_DIR` | `~/.local/share/tyd-selfhost` | Staged source, `.env`, releases |
+| `--source`, `TYD_DEPLOY_SOURCE` | download from GitHub | Stage from a local checkout |
+| `--ref`, `TYD_DEPLOY_REF` | `main` | GitHub branch, tag, or commit |
+| `TYD_DEPLOY_HEALTH_TIMEOUT` | `60` | Seconds to wait for each `/healthz` |
+
+Stop it with the command the script prints (same `docker compose ... down` with
+the deployment `.env` and compose file). The containers publish HTTP without TLS;
+terminate TLS at the reverse proxy or edge. `GOPROXY` is passed through to the
+image build.
+
 ## Docker Compose (Control Panel)
+
+Manual alternative to the one-shot script:
 
 ```bash
 cp .env.example .env      # optional: TYD_CP_BASE_URL / TYD_CP_PORT / TYD_RELAY_PORT
 make dist   # tyd-<os>-<arch>.tar.gz; install.sh downloads these from GitHub Releases
-docker compose up -d --build
+docker compose --profile standalone-relay up -d --build
 curl -s http://127.0.0.1:8080/healthz
 ```
 

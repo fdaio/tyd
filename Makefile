@@ -29,6 +29,7 @@ relay:
 test:
 	go test ./...
 	sh -n scripts/install.sh
+	sh -n scripts/deploy.sh
 	sh scripts/release_plan_test.sh
 	sh scripts/install_verify_test.sh
 
