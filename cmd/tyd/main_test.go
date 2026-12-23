@@ -58,7 +58,24 @@ func startTestCP(t *testing.T) (string, interface{ Close() error }, error) {
 	return addr.String(), srv, nil
 }
 
-// TestMain lets this test binary act as a live-agent.
+// testDaemonEnv makes this test binary act as tyd: `up` runs the daemon, and
+// the live-agents that daemon starts re-execute the same binary.
+const testDaemonEnv = "TYD_TEST_DAEMON"
+
+func runTestDaemon(args []string) error {
+	opts, err := parseArgs(args)
+	if err != nil {
+		return err
+	}
+	if opts.cmd == "up" {
+		// Not run(opts), which refuses `up` inside a tyd session. This daemon
+		// is a fixture with its own home, so the tests can run there too.
+		return runUp(opts)
+	}
+	return run(opts)
+}
+
+// TestMain lets this test binary act as a live-agent or as a daemon.
 //
 // A session's shell lives in its own process, because that is what lets it
 // outlive the client that opened it and still be read afterwards. The remote
@@ -72,6 +89,13 @@ func TestMain(m *testing.M) {
 		// Empty unless a test asks for a ceiling, so these harnesses keep meaning
 		// "no file root" rather than silently gaining one.
 		if err := live.Run(dir, live.Config{}); err != nil {
+			os.Stderr.WriteString(err.Error() + "\n")
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	if os.Getenv(testDaemonEnv) == "1" {
+		if err := runTestDaemon(os.Args[1:]); err != nil {
 			os.Stderr.WriteString(err.Error() + "\n")
 			os.Exit(1)
 		}
