@@ -23,9 +23,8 @@ reset sequence, a lost pairing or a corrupt cache. #239 and #246 each fixed
 files that had been missed.
 
 Not covered: append-only logs opened with `O_APPEND` (daemon log, audit
-log, output log segments), lock files, and files written to a temporary
-location that is only renamed into place once complete, such as the upgrade
-tarball. State files also keep owner-only permissions (`0o600`, inside a
+log, output log segments), lock files, and scratch files in a fresh temporary
+directory, such as the upgrade tarball. State files also keep owner-only permissions (`0o600`, inside a
 `0o700` directory).
 
 Incorrect:
