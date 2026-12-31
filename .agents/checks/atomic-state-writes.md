@@ -17,9 +17,12 @@ must be written with `safefile.WriteFile` from `internal/safefile`.
 A change breaks this requirement when it replaces the content of such a file
 with `os.WriteFile`, `os.Create`, or `os.OpenFile` with `O_TRUNC`, or with
 a hand-written temp-file-and-rename that skips the `Sync` before the rename.
-Those truncate first, so a full disk, a crash or a killed daemon leaves the
-old value gone and the new one empty or partial. tyd then restarts with a
-reset sequence, a lost pairing or a corrupt cache. #239 and #246 each fixed
+The first three truncate the destination first, so a full disk, a crash or
+a killed daemon leaves the old value gone and the new one empty or partial.
+A temp-file-and-rename without `Sync` leaves the destination alone until the
+rename, but after a system crash the renamed file can turn out empty or
+partial because its data never reached the disk. Either way, tyd restarts
+with a reset sequence, a lost pairing or a corrupt cache. #239 and #246 each fixed
 files that had been missed.
 
 Not covered: append-only logs opened with `O_APPEND` (daemon log, audit
